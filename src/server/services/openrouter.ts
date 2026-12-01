@@ -30,11 +30,21 @@ export function getAiUsageStats() {
 }
 
 const JUROR_CONFIGS: Array<{ id: JurorId; name: string; envKey: string; defaultModel: string }> = [
-  { id: 'claude', name: 'Claude (Brand Guardian)', envKey: 'MODEL_JURY_CLAUDE', defaultModel: 'anthropic/claude-3.5-haiku' },
-  { id: 'gemini', name: 'Gemini (Context & Vision)', envKey: 'MODEL_JURY_GEMINI', defaultModel: 'google/gemini-2.0-flash-001' },
+  { id: 'claude', name: 'Claude (Brand Guardian)', envKey: 'MODEL_JURY_CLAUDE', defaultModel: 'anthropic/claude-haiku-5.5' },
+  { id: 'gemini', name: 'Gemini (Context & Vision)', envKey: 'MODEL_JURY_GEMINI', defaultModel: 'google/gemini-3.8-flash' },
   { id: 'gpt', name: 'GPT (Tone & Clarity)', envKey: 'MODEL_JURY_GPT', defaultModel: 'openai/gpt-4o-mini' },
   { id: 'deepseek', name: 'DeepSeek (Policy Auditor)', envKey: 'MODEL_JURY_DEEPSEEK', defaultModel: 'deepseek/deepseek-chat' },
 ];
+
+function extractJsonObject(raw: string): string {
+  const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  const start = cleaned.indexOf('{');
+  const end = cleaned.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    return cleaned.slice(start, end + 1);
+  }
+  return cleaned;
+}
 
 async function callOpenRouter(
   model: string,
@@ -48,9 +58,9 @@ async function callOpenRouter(
     return null;
   }
 
-  dailyAiCalls++;
-  try {
-    const res = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const send = async (withJsonFormat: boolean): Promise<Response> => {
+    dailyAiCalls++;
+    return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${apiKey}`,
@@ -61,7 +71,7 @@ async function callOpenRouter(
       body: JSON.stringify({
         model,
         temperature: 0.2,
-        ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+        ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent },
@@ -69,6 +79,13 @@ async function callOpenRouter(
       }),
       signal: AbortSignal.timeout(22000),
     });
+  };
+
+  try {
+    let res = await send(jsonMode);
+    if (!res.ok && jsonMode && res.status === 400) {
+      res = await send(false);
+    }
 
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
@@ -219,7 +236,7 @@ Proposed Draft Reply: "${draftReply}"`;
 
       if (raw) {
         try {
-          const parsed = JSON.parse(raw) as {
+          const parsed = JSON.parse(extractJsonObject(raw)) as {
             brandScore?: number;
             contextScore?: number;
             vote?: JurorVote;
