@@ -22,8 +22,9 @@ async function getSystemStatus(): Promise<SystemStatus> {
   return {
     database: store.isNeonConnected ? 'neon_connected' : 'memory_fallback',
     aiEngine: ai.liveOpenRouter ? 'openrouter_live' : 'smart_simulation',
-    virusTotal: process.env.VIRUSTOTAL_API_KEY?.trim() ? 'connected' : 'local_and_urlhaus_only',
+    virusTotal: process.env.VIRUSTOTAL_API_KEY?.trim() ? 'connected' : 'not_connected',
     twilioReady: Boolean(process.env.TWILIO_ACCOUNT_SID?.trim() && process.env.TWILIO_AUTH_TOKEN?.trim()),
+    calendarSync: 'neon_db_calendar',
     accessGateEnabled: Boolean(process.env.DEMO_ACCESS_CODE?.trim()),
     dailyAiCalls: ai.dailyAiCalls,
     dailyAiBudget: ai.dailyAiBudget,
@@ -33,7 +34,6 @@ async function getSystemStatus(): Promise<SystemStatus> {
   };
 }
 
-// Optional Access Code Gate (only enforced if DEMO_ACCESS_CODE is set in env)
 function isUnlocked(req: Request): boolean {
   const code = process.env.DEMO_ACCESS_CODE?.trim();
   if (!code) return true;
@@ -67,7 +67,6 @@ apiRouter.post('/auth/unlock', (req: Request, res: Response) => {
   res.json({ unlocked: true });
 });
 
-// Gate middleware for all subsequent API endpoints
 apiRouter.use((req, res, next) => {
   if (!isUnlocked(req)) {
     res.status(401).json({ error: 'Demo access code required.' });
@@ -81,8 +80,10 @@ apiRouter.get('/health', async (_req: Request, res: Response) => {
 });
 
 apiRouter.get('/bootstrap', async (_req: Request, res: Response) => {
-  const [organizations, messages, tickets, auditLogs, status] = await Promise.all([
+  const [organizations, customers, calendarSlots, messages, tickets, auditLogs, status] = await Promise.all([
     store.getOrganizations(),
+    store.getCustomers(),
+    store.getCalendarSlots(),
     store.getMessages(),
     store.getTickets(),
     store.getAuditLogs(),
@@ -90,6 +91,8 @@ apiRouter.get('/bootstrap', async (_req: Request, res: Response) => {
   ]);
   const payload: BootstrapPayload = {
     organizations,
+    customers,
+    calendarSlots,
     messages,
     tickets,
     auditLogs,
@@ -129,7 +132,6 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
       channel: 'sms_sim',
     });
 
-    // Run Security Guard -> Reception -> 4-AI Jury asynchronously to avoid HTTP timeouts
     void processIncomingCustomerMessage({
       orgSlug,
       customerName,
@@ -154,7 +156,7 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
 });
 
 const decisionSchema = z.object({
-  action: z.enum(['approve', 'edit_send', 'rewrite', 'reject']),
+  action: z.enum(['approve', 'edit_send', 'rewrite', 'reject', 'no_reply']),
   editedReply: z.string().max(2000).optional(),
   bossNote: z.string().max(500).optional(),
 });
@@ -176,12 +178,130 @@ apiRouter.post('/tickets/:id/decision', async (req: Request, res: Response) => {
   }
 });
 
+// ==================== CUSTOMER CRM ENDPOINTS ====================
+
+const customerCreateSchema = z.object({
+  orgSlug: z.enum(['cleaning', 'real_estate']),
+  name: z.string().min(1).max(100),
+  phone: z.string().min(4).max(32),
+  language: z.string().max(30).optional(),
+  notes: z.string().max(500).optional(),
+  status: z.enum(['active', 'vip', 'blocked']).optional(),
+});
+
+apiRouter.post('/customers', async (req: Request, res: Response) => {
+  const parsed = customerCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid customer data', issues: parsed.error.issues });
+    return;
+  }
+  const customer = await store.upsertCustomer(parsed.data);
+  await store.addAuditLog({
+    id: `audit_${Date.now()}`,
+    organizationId: null,
+    ticketCode: null,
+    actor: 'Pam (CRM Registry)',
+    action: 'CUSTOMER_SAVED',
+    detail: `Registered/updated ${customer.name} (${customer.phone}) [${customer.status.toUpperCase()}].`,
+    level: 'info',
+    createdAt: new Date().toISOString(),
+  });
+  res.json({ customer });
+});
+
+const customerStatusSchema = z.object({
+  orgSlug: z.enum(['cleaning', 'real_estate']),
+  phone: z.string().min(4).max(32),
+  status: z.enum(['active', 'vip', 'blocked']),
+  notes: z.string().max(500).optional(),
+});
+
+apiRouter.patch('/customers/status', async (req: Request, res: Response) => {
+  const parsed = customerStatusSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid customer status payload' });
+    return;
+  }
+  const customer = await store.setCustomerStatus(
+    parsed.data.orgSlug,
+    parsed.data.phone,
+    parsed.data.status,
+    parsed.data.notes
+  );
+  await store.addAuditLog({
+    id: `audit_${Date.now()}`,
+    organizationId: null,
+    ticketCode: null,
+    actor: 'Security / Boss',
+    action: parsed.data.status === 'blocked' ? 'CUSTOMER_BLOCKED' : 'CUSTOMER_STATUS_UPDATED',
+    detail: `${customer.name} (${customer.phone}) set to ${customer.status.toUpperCase()}.`,
+    level: parsed.data.status === 'blocked' ? 'error' : 'info',
+    createdAt: new Date().toISOString(),
+  });
+  res.json({ customer });
+});
+
+// ==================== DB CALENDAR ENDPOINTS ====================
+
+const calendarCreateSchema = z.object({
+  orgSlug: z.enum(['cleaning', 'real_estate']),
+  title: z.string().min(2).max(120),
+  slotDate: z.string().min(4).max(20),
+  slotTimeEst: z.string().min(3).max(30),
+  assignedTo: z.string().min(2).max(80),
+});
+
+apiRouter.post('/calendar', async (req: Request, res: Response) => {
+  const parsed = calendarCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid calendar slot', issues: parsed.error.issues });
+    return;
+  }
+  const slot = await store.addCalendarSlot({
+    ...parsed.data,
+    status: 'available',
+  });
+  res.json({ slot });
+});
+
+const calendarPatchSchema = z.object({
+  status: z.enum(['available', 'booked']),
+  customerName: z.string().max(100).optional().nullable(),
+  customerPhone: z.string().max(32).optional().nullable(),
+});
+
+apiRouter.patch('/calendar/:id', async (req: Request, res: Response) => {
+  const parsed = calendarPatchSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid calendar update' });
+    return;
+  }
+  const slot = await store.updateCalendarSlotStatus(
+    String(req.params.id),
+    parsed.data.status,
+    parsed.data.customerName,
+    parsed.data.customerPhone
+  );
+  if (!slot) {
+    res.status(404).json({ error: 'Calendar slot not found' });
+    return;
+  }
+  res.json({ slot });
+});
+
+apiRouter.delete('/calendar/:id', async (req: Request, res: Response) => {
+  await store.deleteCalendarSlot(String(req.params.id));
+  res.json({ ok: true });
+});
+
+// ==================== ORGANIZATION RULES ====================
+
 const orgUpdateSchema = z.object({
   name: z.string().min(2).max(120).optional(),
-  brandGuidelines: z.string().max(2000).optional(),
-  pricingCatalog: z.string().max(2000).optional(),
-  calendarSlots: z.string().max(1000).optional(),
-  forbiddenTopics: z.string().max(1000).optional(),
+  brandGuidelines: z.string().max(8000).optional(),
+  pricingCatalog: z.string().max(4000).optional(),
+  calendarSlots: z.string().max(1500).optional(),
+  forbiddenTopics: z.string().max(1500).optional(),
   approvalMode: z.enum(['auto_pilot', 'baa']).optional(),
   minJuryScore: z.number().int().min(50).max(100).optional(),
   sensitiveKeywords: z.array(z.string().min(1).max(40)).max(30).optional(),

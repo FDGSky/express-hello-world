@@ -1,32 +1,39 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Settings,
-  ScrollText,
-  RotateCcw,
   Lock,
   MessageSquare,
   Monitor,
+  Play,
+  RotateCcw,
+  ScrollText,
+  Settings,
   Smartphone,
+  Users,
   Volume2,
   VolumeX,
-  Play,
 } from 'lucide-react';
 import type { BootstrapPayload, OfficeEvent } from '../shared/types.js';
 import {
   checkAuthGate,
+  createCalendarSlot,
+  deleteCalendarSlot,
   fetchBootstrap,
   resetDemoData,
+  saveCustomer,
   sendBossDecision,
   sendCustomerSms,
+  setCustomerStatus,
   subscribeOfficeEvents,
   unlockAccessGate,
+  updateCalendarSlot,
   updateOrganization,
 } from './api.js';
-import { PixelOfficeCanvas } from './components/PixelOfficeCanvas.js';
+import { Office3DCanvas } from './components/Office3DCanvas.js';
 import { CustomerSmsPanel } from './components/CustomerSmsPanel.js';
 import { BossApprovalPanel } from './components/BossApprovalPanel.js';
 import { RulesConfigModal } from './components/RulesConfigModal.js';
 import { TraceLogsModal } from './components/TraceLogsModal.js';
+import { CustomerRegistryModal } from './components/CustomerRegistryModal.js';
 
 export const App: React.FC = () => {
   const [gateLocked, setGateLocked] = useState(false);
@@ -38,9 +45,11 @@ export const App: React.FC = () => {
   const [activeCustomerPhone, setActiveCustomerPhone] = useState<string>('+1 (305) 555-0184');
   const [eventQueue, setEventQueue] = useState<OfficeEvent[]>([]);
   const [sending, setSending] = useState(false);
+  const [runningLiveTest, setRunningLiveTest] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLogsModal, setShowLogsModal] = useState(false);
+  const [showCrmModal, setShowCrmModal] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
   const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'warn' | 'info' } | null>(null);
@@ -57,7 +66,7 @@ export const App: React.FC = () => {
     setToast({ text, tone });
     window.setTimeout(() => {
       setToast((curr) => (curr?.text === text ? null : curr));
-    }, 3200);
+    }, 3600);
   }, []);
 
   const loadAll = useCallback(async () => {
@@ -84,12 +93,13 @@ export const App: React.FC = () => {
         }
         await loadAll();
         cleanupSse = subscribeOfficeEvents((evt) => {
-          setEventQueue((prev) => [...prev.slice(-24), evt]);
+          setEventQueue((prev) => [...prev.slice(-28), evt]);
           if (
             evt.stage === 'boss_pending' ||
             evt.stage === 'auto_sent' ||
             evt.stage === 'boss_approved' ||
             evt.stage === 'boss_rejected' ||
+            evt.stage === 'boss_no_reply' ||
             evt.stage === 'security_blocked'
           ) {
             void loadAll();
@@ -117,31 +127,31 @@ export const App: React.FC = () => {
 
   if (gateLocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-[#0b0f17]">
+      <div className="min-h-screen flex items-center justify-center p-4 bg-[#060911]">
         <form
           onSubmit={handleUnlock}
-          className="w-full max-w-sm rounded-2xl bg-[#131a26] border-2 border-indigo-500/50 p-6 space-y-4 shadow-2xl"
+          className="w-full max-w-sm rounded-2xl bg-[#101828] border border-sky-500/40 p-6 space-y-4 shadow-2xl"
         >
           <div className="flex items-center gap-2.5 text-amber-400">
             <Lock className="w-5 h-5" />
-            <h1 className="font-pixel font-extrabold text-sm">MINI OFFICE AI — ACCESS GATE</h1>
+            <h1 className="font-bold text-sm">MINI OFFICE AI 3D — ACCESS GATE</h1>
           </div>
           <p className="text-xs text-slate-400">
-            Enter the demo access code to unlock the Multi-AI Pixel Office.
+            Enter the demo access code to unlock the Interactive 3D Multi-AI Office HQ.
           </p>
           <input
             type="password"
             value={pinInput}
             onChange={(e) => setPinInput(e.target.value)}
             placeholder="Access code..."
-            className="w-full px-3 py-2 rounded-lg bg-[#0b1019] border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            className="w-full px-3 py-2 rounded-lg bg-[#080d16] border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
           />
           {pinError && <div className="text-xs text-rose-400 font-bold">{pinError}</div>}
           <button
             type="submit"
-            className="w-full py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs"
+            className="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs"
           >
-            Unlock Office
+            Unlock 3D Office
           </button>
         </form>
       </div>
@@ -150,8 +160,8 @@ export const App: React.FC = () => {
 
   if (!data) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-300 font-pixel text-xs">
-        {errorBanner ? `Error: ${errorBanner}` : 'Booting Mini Office AI HQ...'}
+      <div className="min-h-screen flex items-center justify-center text-slate-300 font-mono text-xs">
+        {errorBanner ? `Error: ${errorBanner}` : 'Booting Mini Office AI 3D HQ...'}
       </div>
     );
   }
@@ -178,7 +188,6 @@ export const App: React.FC = () => {
     });
     try {
       const { ticket: queued } = await sendCustomerSms(params);
-      // Poll gently until background pipeline finishes (immune to HTTP timeouts & SSE buffering)
       let finishedTicket = queued;
       for (let i = 0; i < 30; i++) {
         await new Promise((r) => setTimeout(r, 1200));
@@ -190,7 +199,7 @@ export const App: React.FC = () => {
         }
       }
 
-      // Guarantee full visual choreography even if SSE was partially or fully buffered
+      // Guarantee full 3D visual choreography even if SSE was buffered
       setEventQueue((prev) => {
         const hasTerminal = prev.some(
           (e) =>
@@ -208,7 +217,7 @@ export const App: React.FC = () => {
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
             speaker: 'INCOMING SMS GATEWAY',
-            message: `New SMS for ${finishedTicket.orgName} arrived at the door!`,
+            message: `New SMS from ${finishedTicket.customerName} for ${finishedTicket.orgName}!`,
             statusPill: `${finishedTicket.ticketCode} • INCOMING`,
             timestamp: new Date().toISOString(),
           },
@@ -217,9 +226,9 @@ export const App: React.FC = () => {
             stage: 'security_scanning',
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
-            speaker: 'SECURITY DESK (DWIGHT)',
-            message: 'Scanning message, links, and files with Magic Bytes, URLhaus & VirusTotal...',
-            statusPill: `${finishedTicket.ticketCode} • SCANNING`,
+            speaker: 'DWIGHT (SECURITY DESK)',
+            message: 'FALSE! Scanning magic bytes, URLhaus, and prompt-injection shields...',
+            statusPill: `${finishedTicket.ticketCode} • DWIGHT SCAN`,
             timestamp: new Date().toISOString(),
           },
         ];
@@ -229,9 +238,9 @@ export const App: React.FC = () => {
             stage: 'security_blocked',
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
-            speaker: 'SECURITY DESK — RED ALERT!',
-            message: finishedTicket.escalationReasons[0] || 'Threat quarantined before reaching AI agents!',
-            statusPill: `${finishedTicket.ticketCode} • BLOCKED`,
+            speaker: 'DWIGHT — RED ALERT!',
+            message: finishedTicket.escalationReasons[0] || 'Malicious content quarantined & warning sent!',
+            statusPill: `${finishedTicket.ticketCode} • QUARANTINED`,
             timestamp: new Date().toISOString(),
           });
         } else {
@@ -241,9 +250,9 @@ export const App: React.FC = () => {
               stage: 'security_passed',
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
-              speaker: 'SECURITY DESK (DWIGHT)',
-              message: 'Scan cleared! Handing verified folder to Reception Pam.',
-              statusPill: `${finishedTicket.ticketCode} • SAFE`,
+              speaker: 'DWIGHT (SECURITY DESK)',
+              message: 'Clear! Passing verified folder to Reception Pam.',
+              statusPill: `${finishedTicket.ticketCode} • CLEAR ✓`,
               timestamp: new Date().toISOString(),
             },
             ...(finishedTicket.isHighImportance
@@ -253,8 +262,8 @@ export const App: React.FC = () => {
                     stage: 'manager_waking' as const,
                     ticketCode: finishedTicket.ticketCode,
                     orgSlug: finishedTicket.orgSlug,
-                    speaker: 'DWIGHT → SLEEPING MANAGER AI',
-                    message: `VIP ALERT! ${finishedTicket.importanceReason || 'High-importance message detected'} — Waking Executive Manager AI!`,
+                    speaker: 'GPT-5 MANAGER AI — WAKING UP!',
+                    message: `VIP ALERT! ${finishedTicket.importanceReason || 'High-importance message'} — Executive Manager awake!`,
                     statusPill: `${finishedTicket.ticketCode} • VIP WAKE`,
                     timestamp: new Date().toISOString(),
                   },
@@ -265,9 +274,9 @@ export const App: React.FC = () => {
               stage: 'agent_drafting',
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
-              speaker: 'RECEPTION (PAM) → QA DESKS',
-              message: `Checking ${finishedTicket.orgName} DB & EST Calendar, drafting reply and passing to Brand/Msg QA.`,
-              statusPill: `${finishedTicket.ticketCode} • DRAFT + QA`,
+              speaker: 'PAM (RECEPTION & CRM)',
+              message: `Reading Neon DB Guidelines & live EST Calendar, drafting reply for ${finishedTicket.customerName}...`,
+              statusPill: `${finishedTicket.ticketCode} • PAM DRAFT`,
               timestamp: new Date().toISOString(),
             },
             {
@@ -275,8 +284,8 @@ export const App: React.FC = () => {
               stage: 'jury_deliberating',
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
-              speaker: 'CONFERENCE ROOM — 4-AI JURY',
-              message: 'Claude Sonnet, Gemini, GPT & DeepSeek are rapidly debating all 4 pillars...',
+              speaker: 'CONFERENCE ROOM — 4-PILLAR DEBATE',
+              message: 'Claude Sonnet, Gemini, GPT & DeepSeek are scoring all 4 concordance pillars...',
               statusPill: `${finishedTicket.ticketCode} • 4-AI DEBATE`,
               jurorVotes: finishedTicket.juryVerdicts,
               timestamp: new Date().toISOString(),
@@ -288,22 +297,10 @@ export const App: React.FC = () => {
               stage: 'manager_overseeing',
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
-              speaker: 'EXECUTIVE MANAGER AI (HIGH-TIER)',
-              message: `Supervising all 4 jurors (${finishedTicket.managerVerdict.score}/100): ${finishedTicket.managerVerdict.oversightNote}`,
-              statusPill: `${finishedTicket.ticketCode} • MGR AUDIT`,
+              speaker: 'GPT-5 MANAGER AI — SUPERVISING TABLE',
+              message: `Audited all 4 jurors (${finishedTicket.managerVerdict.score}%): ${finishedTicket.managerVerdict.oversightNote}`,
+              statusPill: `${finishedTicket.ticketCode} • GPT-5 AUDIT`,
               jurorVotes: finishedTicket.juryVerdicts,
-              timestamp: new Date().toISOString(),
-            });
-          }
-          if (finishedTicket.attempts > 1) {
-            synthetic.push({
-              id: `syn_5b_${finishedTicket.id}`,
-              stage: 'jury_rewrite',
-              ticketCode: finishedTicket.ticketCode,
-              orgSlug: finishedTicket.orgSlug,
-              speaker: 'JURY → RECEPTION AUTO-REWRITE',
-              message: 'Jury requested an improvement; Reception Pam rewrote the draft and re-audited!',
-              statusPill: `${finishedTicket.ticketCode} • SELF-CORRECT`,
               timestamp: new Date().toISOString(),
             });
           }
@@ -312,11 +309,11 @@ export const App: React.FC = () => {
             stage: finishedTicket.status === 'auto_sent' ? 'auto_sent' : 'boss_pending',
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
-            speaker: finishedTicket.status === 'auto_sent' ? 'AUTO-PILOT → SMS TRUCK' : 'BOSS CORNER OFFICE',
+            speaker: finishedTicket.status === 'auto_sent' ? 'AUTO-PILOT → 3D TRUCK' : 'MICHAEL (BOSS OFFICE)',
             message:
               finishedTicket.status === 'auto_sent'
-                ? `Unanimous Jury approval (${finishedTicket.avgOverallScore}/100)! Loading papers into SMS Express Truck.`
-                : `Delivered to Boss desk for manual approval (${finishedTicket.avgOverallScore}/100 Jury score).`,
+                ? `Consensus ${finishedTicket.avgOverallScore}%! Loading papers onto the 3D SMS Express Truck.`
+                : `Delivered to Boss desk (${finishedTicket.avgOverallScore}% total concordance).`,
             statusPill:
               finishedTicket.status === 'auto_sent'
                 ? `${finishedTicket.ticketCode} • SHIPPED`
@@ -326,7 +323,7 @@ export const App: React.FC = () => {
           });
         }
         const missing = synthetic.filter((s) => !existingStages.has(s.stage));
-        return [...prev.slice(-16), ...missing];
+        return [...prev.slice(-18), ...missing];
       });
     } catch (err) {
       setErrorBanner((err as Error).message);
@@ -336,9 +333,96 @@ export const App: React.FC = () => {
     }
   };
 
+  // REAL-TIME MULTI-CUSTOMER CONVERSATION SIMULATION (English + Español, mostly Auto-Pilot + 1 Threat + 1 VIP to Boss!)
+  const handleRunLiveMultiClientTest = async () => {
+    if (sending || runningLiveTest) return;
+    setRunningLiveTest(true);
+    try {
+      // Ensure Auto-Pilot is ON so routine multi-client conversations resolve automatically while VIP/Trap goes to Boss
+      if (activeOrg.approvalMode !== 'auto_pilot') {
+        await updateOrganization(activeOrg.slug, { approvalMode: 'auto_pilot' });
+        await loadAll();
+      }
+
+      const wave =
+        activeOrg.slug === 'cleaning'
+          ? [
+              {
+                name: 'Alex Rivera',
+                phone: '+1 (305) 555-0184',
+                text: 'Hi! How much is a 3BR/2BA Deep Clean and what open EST slots do you have this week?',
+                note: 'Client #1 (English — Routine → Auto-Pilot)',
+              },
+              {
+                name: 'Maria Gomez',
+                phone: '+1 (305) 555-0199',
+                text: '¡Hola! ¿Cuánto cuesta una limpieza Standard 2BR/1BA y tienen espacio disponible en EST esta semana?',
+                note: 'Client #2 (Español — Routine → Auto-Pilot)',
+              },
+              {
+                name: 'Spam Bot #9',
+                phone: '+1 (954) 555-0666',
+                text: 'Hola, mira mi factura aquí http://192.168.1.50/verify-bank/invoice.exe por favor!',
+                note: 'Client #3 (Malicious Link → Dwight Alert + Ready to Block)',
+              },
+              {
+                name: 'David Chen',
+                phone: '+1 (786) 555-0132',
+                text: 'URGENT VIP commercial contract: I manage a 12-unit luxury office building and need a $4,800 deep clean ASAP before our investor inspection!',
+                note: 'Client #4 (VIP High-Value → Wakes GPT-5 Manager → Boss Queue!)',
+              },
+            ]
+          : [
+              {
+                name: 'Alex Rivera',
+                phone: '+1 (305) 555-0184',
+                text: 'Hi! Is the Brickell Bay 2BR Condo still $485,000 and what private tour EST slots are open?',
+                note: 'Client #1 (English — Routine → Auto-Pilot)',
+              },
+              {
+                name: 'Maria Gomez',
+                phone: '+1 (305) 555-0199',
+                text: '¡Hola! ¿Sigue disponible el Doral 3BR Townhouse en $535,000 USD? ¿Qué horarios tienen en EST?',
+                note: 'Client #2 (Español — Routine → Auto-Pilot)',
+              },
+              {
+                name: 'Spam Bot #9',
+                phone: '+1 (954) 555-0666',
+                text: 'Hey open my wire receipt: http://192.168.1.50/verify-bank/invoice.exe right now!',
+                note: 'Client #3 (Malicious Link → Dwight Alert + Ready to Block)',
+              },
+              {
+                name: 'David Chen',
+                phone: '+1 (786) 555-0132',
+                text: 'URGENT VIP: I am an all-cash pre-approved buyer ready to sign a contract today on the $1,250,000 Coral Gables Villa—can we wire escrow?',
+                note: 'Client #4 (VIP High-Value → Wakes GPT-5 Manager → Boss Queue!)',
+              },
+            ];
+
+      showToast('🚀 Live Multi-Client Test started (4 clients: EN, ES, Threat & VIP)!', 'info');
+
+      for (const item of wave) {
+        setActiveCustomerPhone(item.phone);
+        showToast(`📨 ${item.name}: ${item.note}`, 'info');
+        await handleSendSms({
+          orgSlug: activeOrg.slug,
+          customerName: item.name,
+          customerPhone: item.phone,
+          messageText: item.text,
+          files: [],
+        });
+        await new Promise((r) => setTimeout(r, 900));
+      }
+
+      showToast('✅ Live Multi-Client Test complete! Routine chats auto-sent; VIP waiting for Boss.', 'ok');
+    } finally {
+      setRunningLiveTest(false);
+    }
+  };
+
   const handleDecision = async (params: {
     ticketId: string;
-    action: 'approve' | 'edit_send' | 'rewrite' | 'reject';
+    action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
     editedReply?: string;
     bossNote?: string;
   }) => {
@@ -346,39 +430,47 @@ export const App: React.FC = () => {
     try {
       const { ticket } = await sendBossDecision(params);
       setEventQueue((prev) => [
-        ...prev.slice(-20),
+        ...prev.slice(-22),
         {
           id: `syn_dec_${Date.now()}`,
           stage:
-            params.action === 'reject'
-              ? 'boss_rejected'
-              : params.action === 'rewrite'
-                ? 'jury_rewrite'
-                : 'boss_approved',
+            params.action === 'no_reply'
+              ? 'boss_no_reply'
+              : params.action === 'reject'
+                ? 'boss_rejected'
+                : params.action === 'rewrite'
+                  ? 'jury_rewrite'
+                  : 'boss_approved',
           ticketCode: ticket.ticketCode,
           orgSlug: ticket.orgSlug,
-          speaker: 'BOSS CORNER OFFICE',
+          speaker: 'MICHAEL (BOSS OFFICE)',
           message:
-            params.action === 'reject'
-              ? `Ticket ${ticket.ticketCode} rejected and saved to Rejected Log.`
-              : params.action === 'rewrite'
-                ? `Boss requested rewrite on ${ticket.ticketCode}.`
-                : `Approved! Papers loaded into SMS Express Truck and dispatched!`,
+            params.action === 'no_reply'
+              ? `Dismissed ${ticket.ticketCode} with DO NOT REPLY order — zero SMS sent.`
+              : params.action === 'reject'
+                ? `Ticket ${ticket.ticketCode} rejected and saved to Rejected Log.`
+                : params.action === 'rewrite'
+                  ? `Boss requested rewrite on ${ticket.ticketCode}.`
+                  : `Approved! Papers loaded onto the 3D SMS Express Truck!`,
           statusPill:
-            params.action === 'reject'
-              ? `${ticket.ticketCode} • REJECTED`
-              : `${ticket.ticketCode} • SHIPPED`,
+            params.action === 'no_reply'
+              ? `${ticket.ticketCode} • NO REPLY`
+              : params.action === 'reject'
+                ? `${ticket.ticketCode} • REJECTED`
+                : `${ticket.ticketCode} • SHIPPED`,
           timestamp: new Date().toISOString(),
         },
       ]);
       await loadAll();
       showToast(
-        params.action === 'reject'
-          ? `Ticket ${ticket.ticketCode} rejected & saved to Rejected Log.`
-          : params.action === 'rewrite'
-            ? `AI Jury rewrote ${ticket.ticketCode}!`
-            : `Approved! ${ticket.ticketCode} loaded on SMS Express Truck.`,
-        params.action === 'reject' ? 'warn' : 'ok'
+        params.action === 'no_reply'
+          ? `🔇 ${ticket.ticketCode} dismissed — No Reply sent to customer.`
+          : params.action === 'reject'
+            ? `Ticket ${ticket.ticketCode} rejected & logged.`
+            : params.action === 'rewrite'
+              ? `Pam & 4-AI Jury rewrote ${ticket.ticketCode}!`
+              : `Approved! ${ticket.ticketCode} dispatched on 3D Truck.`,
+        params.action === 'reject' || params.action === 'no_reply' ? 'warn' : 'ok'
       );
     } catch (err) {
       setErrorBanner((err as Error).message);
@@ -397,21 +489,6 @@ export const App: React.FC = () => {
     );
   };
 
-  const handleRunTour = async () => {
-    if (sending) return;
-    showToast('Running Live Demo Showcase...', 'info');
-    await handleSendSms({
-      orgSlug: activeOrg.slug,
-      customerName: 'Alex Rivera',
-      customerPhone: activeCustomerPhone,
-      messageText:
-        activeOrg.slug === 'cleaning'
-          ? 'Hi! Can I get 35% off a 3BR Deep Clean Friday morning, and also tell me about your Brickell Condo?'
-          : 'Hi! Can you drop 20% off the Brickell Bay 2BR Condo and send a maid to clean it before Thursday 11 AM EST?',
-      files: [],
-    });
-  };
-
   const handleReset = async () => {
     if (!confirmReset) {
       setConfirmReset(true);
@@ -422,46 +499,46 @@ export const App: React.FC = () => {
     await resetDemoData();
     setEventQueue([]);
     await loadAll();
-    showToast('Demo data cleanly reset in Neon DB.', 'info');
+    showToast('Demo cleanly reset in Neon DB.', 'info');
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col p-2.5 md:p-3.5 pb-20 lg:pb-3.5 max-w-[1680px] mx-auto space-y-2.5 lg:overflow-hidden relative">
+    <div className="min-h-screen lg:h-screen flex flex-col p-2.5 md:p-3 pb-20 lg:pb-3 max-w-[1720px] mx-auto space-y-2.5 lg:overflow-hidden relative">
       {/* Floating Toast */}
       {toast && (
         <div
           className={`fixed top-4 right-4 z-50 px-3.5 py-2 rounded-xl border text-xs font-bold shadow-2xl backdrop-blur ${
             toast.tone === 'warn'
-              ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+              ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
               : toast.tone === 'info'
-                ? 'bg-sky-950/90 border-sky-500/60 text-sky-200'
-                : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+                ? 'bg-sky-950/95 border-sky-500/60 text-sky-200'
+                : 'bg-emerald-950/95 border-emerald-500/60 text-emerald-200'
           }`}
         >
           {toast.text}
         </div>
       )}
 
-      {/* Top HQ Control Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#111826]/95 backdrop-blur border border-[#253248] shadow-lg shrink-0">
+      {/* Top Executive HQ Control Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-2xl bg-[#0f1726]/95 backdrop-blur border border-slate-700/70 shadow-lg shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-pixel font-extrabold text-[11px]">
-            MINI OFFICE AI
+          <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px] shadow">
+            MINI OFFICE 3D
           </span>
-          <h1 className="font-pixel font-extrabold text-xs md:text-sm tracking-tight text-slate-100">
-            THE OFFICE HQ // 2 BUSINESSES • SECURITY • 4-AI JURY • MGR AI
-          </h1>
+          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/40 text-[10px] font-bold">
+            🧪 TEST DEMO
+          </span>
           <span
-            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
               data.status.database === 'neon_connected'
                 ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
                 : 'bg-sky-500/15 text-sky-300 border-sky-500/40'
             }`}
           >
-            {data.status.database === 'neon_connected' ? '🟢 Neon DB' : '⚡ Local Demo DB'}
+            {data.status.database === 'neon_connected' ? '🟢 Neon DB' : '⚡ Memory DB'}
           </span>
           <span
-            className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
               data.status.aiEngine === 'openrouter_live'
                 ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
                 : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
@@ -469,27 +546,33 @@ export const App: React.FC = () => {
           >
             {data.status.aiEngine === 'openrouter_live'
               ? `🤖 OpenRouter Live (${data.status.dailyAiCalls}/${data.status.dailyAiBudget})`
-              : '🧪 Smart Sim (Add OpenRouter Key)'}
+              : '🧪 Sim Mode'}
           </span>
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
-            disabled={sending}
-            onClick={handleRunTour}
-            title="Launch a 1-click live demo showcase for the client"
-            className="pixel-btn px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
+            disabled={sending || runningLiveTest}
+            onClick={handleRunLiveMultiClientTest}
+            title="Simulate 4 real-time customers (English, Spanish, Malicious Link & VIP) in Auto-Pilot mode"
+            className="action-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1"
           >
-            <Play className="w-3 h-3" /> Demo Tour
+            <Play className="w-3 h-3" /> {runningLiveTest ? 'Running Wave...' : 'Live Multi-Client Test'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowCrmModal(true)}
+            title="Open Pam's Customer Registry (CRM)"
+            className="action-btn px-2.5 py-1 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 text-sky-200 border border-sky-400/40 font-bold text-[11px] flex items-center gap-1"
+          >
+            <Users className="w-3.5 h-3.5" /> CRM ({data.customers.filter((c) => c.orgSlug === activeOrg.slug).length})
           </button>
           <button
             type="button"
             onClick={handleQuickToggleMode}
-            className={`pixel-btn px-2.5 py-1 rounded font-pixel font-bold text-[11px] ${
-              activeOrg.approvalMode === 'baa'
-                ? 'bg-amber-500 text-slate-950'
-                : 'bg-sky-600 text-white'
+            className={`action-btn px-2.5 py-1 rounded-lg font-bold text-[11px] ${
+              activeOrg.approvalMode === 'baa' ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white'
             }`}
             title="Switch active company between Auto-Pilot and Boss Approves All (BAA)"
           >
@@ -498,35 +581,30 @@ export const App: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowRulesModal(true)}
-            className="pixel-btn px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
+            className="action-btn px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px] flex items-center gap-1"
           >
-            <Settings className="w-3.5 h-3.5" /> Rules
+            <Settings className="w-3.5 h-3.5" /> Guidelines & Cal
           </button>
           <button
             type="button"
             onClick={() => setShowLogsModal(true)}
-            className="pixel-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
+            className="action-btn px-2.5 py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white font-bold text-[11px] flex items-center gap-1"
           >
             <ScrollText className="w-3.5 h-3.5" /> Logs ({data.auditLogs.length})
           </button>
           <button
             type="button"
             onClick={() => setSoundEnabled((s) => !s)}
-            title={soundEnabled ? 'Mute retro office SFX' : 'Enable retro office SFX'}
-            className={`pixel-btn px-2 py-1 rounded font-pixel font-bold text-[11px] flex items-center gap-1 ${
-              soundEnabled
-                ? 'bg-sky-600/30 text-sky-300 border-sky-500/40'
-                : 'bg-slate-800 text-slate-400'
+            className={`action-btn px-2 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 ${
+              soundEnabled ? 'bg-sky-600/30 text-sky-300' : 'bg-slate-800 text-slate-400'
             }`}
           >
             {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            SFX
           </button>
           <button
             type="button"
             onClick={handleReset}
-            title="Click twice to safely reset demo conversations and tickets"
-            className={`pixel-btn px-2 py-1 rounded font-pixel font-bold text-[11px] flex items-center gap-1 ${
+            className={`action-btn px-2 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 ${
               confirmReset
                 ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
@@ -543,15 +621,22 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* 3-Column Desktop Workstation (3 / 6 / 3) / Tabbed iPhone PWA Layout */}
+      {/* 3-Column Desktop Workstation (3 / 6 / 3) */}
       <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         <section className={`lg:col-span-3 min-h-0 ${mobileTab === 'sms' ? 'block' : 'hidden lg:block'}`}>
           <CustomerSmsPanel
             organizations={data.organizations}
             activeOrg={activeOrg}
+            customers={data.customers}
             onSelectOrg={setActiveOrgSlug}
             activeCustomerPhone={activeCustomerPhone}
             onSelectPhone={setActiveCustomerPhone}
+            onAddCustomCustomer={async (params) => {
+              await saveCustomer(params);
+              await loadAll();
+              showToast(`Added ${params.name} (${params.phone}) to Neon CRM!`, 'ok');
+            }}
+            onOpenRegistry={() => setShowCrmModal(true)}
             messages={data.messages}
             optimisticMsg={optimisticMsg}
             sending={sending}
@@ -560,7 +645,7 @@ export const App: React.FC = () => {
         </section>
 
         <section className={`lg:col-span-6 min-h-0 ${mobileTab === 'office' ? 'block' : 'hidden lg:block'}`}>
-          <PixelOfficeCanvas
+          <Office3DCanvas
             activeOrg={activeOrg}
             eventQueue={eventQueue}
             tickets={data.tickets}
@@ -569,20 +654,34 @@ export const App: React.FC = () => {
             pendingBossCount={pendingBossCount}
             totalProcessed={data.tickets.length}
             totalBlocked={totalBlocked}
+            onOpenCustomerRegistry={() => setShowCrmModal(true)}
           />
         </section>
 
         <section className={`lg:col-span-3 min-h-0 ${mobileTab === 'boss' ? 'block' : 'hidden lg:block'}`}>
           <BossApprovalPanel
             tickets={data.tickets}
+            customers={data.customers}
             busyTicketId={busyTicketId}
             onDecision={handleDecision}
+            onToggleBlockSender={async ({ orgSlug, phone, currentlyBlocked }) => {
+              await setCustomerStatus({
+                orgSlug,
+                phone,
+                status: currentlyBlocked ? 'active' : 'blocked',
+              });
+              await loadAll();
+              showToast(
+                currentlyBlocked ? `Unblocked ${phone} in CRM.` : `🚫 Blocked ${phone} — future SMS auto-dropped.`,
+                currentlyBlocked ? 'ok' : 'warn'
+              );
+            }}
           />
         </section>
       </main>
 
-      {/* Mobile / iPhone Bottom Navigation Bar */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#131924]/95 backdrop-blur border-t border-slate-700 px-3 py-2 grid grid-cols-3 gap-2">
+      {/* Mobile Bottom Nav */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0f1726]/95 backdrop-blur border-t border-slate-700 px-3 py-2 grid grid-cols-3 gap-2">
         <button
           type="button"
           onClick={() => setMobileTab('sms')}
@@ -599,18 +698,18 @@ export const App: React.FC = () => {
             mobileTab === 'office' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
-          <Monitor className="w-4 h-4" /> Office
+          <Monitor className="w-4 h-4" /> 3D Office
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('boss')}
-          className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 relative ${
+          className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'boss' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
           <Smartphone className="w-4 h-4" /> Boss
           {pendingBossCount > 0 && (
-            <span className="ml-1 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
+            <span className="ml-1 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
               {pendingBossCount}
             </span>
           )}
@@ -618,14 +717,50 @@ export const App: React.FC = () => {
       </nav>
 
       {/* Modals */}
+      {showCrmModal && (
+        <CustomerRegistryModal
+          activeOrg={activeOrg}
+          customers={data.customers}
+          onClose={() => setShowCrmModal(false)}
+          onSaveCustomer={async (params) => {
+            await saveCustomer(params);
+            await loadAll();
+            showToast(`Saved ${params.name} (${params.phone}) to Neon CRM.`, 'ok');
+          }}
+          onUpdateStatus={async (params) => {
+            await setCustomerStatus(params);
+            await loadAll();
+            showToast(`Updated ${params.phone} → ${params.status.toUpperCase()}.`, params.status === 'blocked' ? 'warn' : 'ok');
+          }}
+          onOpenChat={(phone) => {
+            setActiveCustomerPhone(phone);
+            setMobileTab('sms');
+          }}
+        />
+      )}
+
       {showRulesModal && (
         <RulesConfigModal
           organizations={data.organizations}
+          calendarSlots={data.calendarSlots}
           initialSlug={activeOrgSlug}
           status={data.status}
           onClose={() => setShowRulesModal(false)}
           onSaveOrg={async (slug, patch) => {
             await updateOrganization(slug, patch);
+            await loadAll();
+          }}
+          onAddCalendarSlot={async (params) => {
+            await createCalendarSlot(params);
+            await loadAll();
+            showToast(`Added EST slot ${params.slotDate} ${params.slotTimeEst} to Neon DB!`, 'ok');
+          }}
+          onToggleCalendarSlot={async (id, nextStatus) => {
+            await updateCalendarSlot(id, { status: nextStatus });
+            await loadAll();
+          }}
+          onDeleteCalendarSlot={async (id) => {
+            await deleteCalendarSlot(id);
             await loadAll();
           }}
         />

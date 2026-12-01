@@ -1,6 +1,6 @@
 -- Mini Office AI — Neon PostgreSQL Schema
--- Supports multi-tenant organizations, future staff/delegators, SMS conversations,
--- multi-layer security scans, 4-LLM jury evaluations, boss approval queue, and audit logs.
+-- Supports multi-tenant organizations, CRM customers (with blocking), DB calendar slots,
+-- SMS conversations, security scans, 4-LLM 4-pillar jury evaluations, executive manager oversight, and audit logs.
 
 CREATE TABLE IF NOT EXISTS organizations (
   id TEXT PRIMARY KEY,
@@ -27,6 +27,33 @@ CREATE TABLE IF NOT EXISTS users (
   email TEXT UNIQUE NOT NULL,
   role TEXT NOT NULL DEFAULT 'boss',
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY,
+  org_slug TEXT NOT NULL,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  language TEXT NOT NULL DEFAULT 'English',
+  status TEXT NOT NULL DEFAULT 'active',
+  notes TEXT NOT NULL DEFAULT '',
+  message_count INTEGER NOT NULL DEFAULT 0,
+  last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (org_slug, phone)
+);
+
+CREATE TABLE IF NOT EXISTS calendar_slots (
+  id TEXT PRIMARY KEY,
+  org_slug TEXT NOT NULL,
+  title TEXT NOT NULL,
+  slot_date TEXT NOT NULL,
+  slot_time_est TEXT NOT NULL,
+  assigned_to TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'available',
+  customer_name TEXT,
+  customer_phone TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -61,6 +88,8 @@ CREATE TABLE IF NOT EXISTS approval_tickets (
   jury_verdicts JSONB NOT NULL DEFAULT '[]'::jsonb,
   avg_brand_score INTEGER NOT NULL DEFAULT 0,
   avg_context_score INTEGER NOT NULL DEFAULT 0,
+  avg_tone_score INTEGER NOT NULL DEFAULT 0,
+  avg_policy_score INTEGER NOT NULL DEFAULT 0,
   avg_overall_score INTEGER NOT NULL DEFAULT 0,
   escalation_reasons JSONB NOT NULL DEFAULT '[]'::jsonb,
   status TEXT NOT NULL DEFAULT 'processing',
@@ -90,7 +119,11 @@ ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS customer_phone TEXT NOT NULL 
 ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS is_high_importance BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS importance_reason TEXT;
 ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS manager_verdict JSONB;
+ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS avg_tone_score INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS avg_policy_score INTEGER NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_messages_org_created ON chat_messages (org_slug, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tickets_status_created ON approval_tickets (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_customers_org ON customers (org_slug, last_seen_at DESC);
+CREATE INDEX IF NOT EXISTS idx_calendar_org ON calendar_slots (org_slug, slot_date ASC);

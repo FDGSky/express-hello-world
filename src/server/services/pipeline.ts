@@ -8,7 +8,12 @@ import type {
 import { store } from '../db/store.js';
 import { sseHub } from './sse.js';
 import { detectHighImportance, runSecurityGuard, type UploadedFileInput } from './securityGuard.js';
-import { generateSupportDraft, runFourModelJury, runHighTierManagerOversight } from './openrouter.js';
+import {
+  detectMessageLanguage,
+  generateSupportDraft,
+  runFourModelJury,
+  runHighTierManagerOversight,
+} from './openrouter.js';
 import { notifyBossPendingTicket, sendTwilioSms } from './twilioOutbound.js';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -88,6 +93,8 @@ export async function createInitialTicket(params: {
     juryVerdicts: [],
     avgBrandScore: 0,
     avgContextScore: 0,
+    avgToneScore: 0,
+    avgPolicyScore: 0,
     avgOverallScore: 0,
     escalationReasons: [],
     status: 'processing',
@@ -109,13 +116,23 @@ export async function processIncomingCustomerMessage(params: {
   files: UploadedFileInput[];
   existingTicket?: ApprovalTicket;
 }): Promise<ApprovalTicket> {
-  const org = await store.getOrganizationBySlug(params.orgSlug);
+  const rawOrg = await store.getOrganizationBySlug(params.orgSlug);
   const otherSlug = params.orgSlug === 'cleaning' ? 'real_estate' : 'cleaning';
   const otherOrg = await store.getOrganizationBySlug(otherSlug);
 
-  if (!org || !otherOrg) {
+  if (!rawOrg || !otherOrg) {
     throw new Error(`Organization not found: ${params.orgSlug}`);
   }
+
+  // Pull live open calendar slots directly from Neon DB so Pam & Jury always use live DB availability
+  const dbSlots = (await store.getCalendarSlots(rawOrg.slug)).filter((s) => s.status === 'available');
+  const org = {
+    ...rawOrg,
+    calendarSlots:
+      dbSlots.length > 0
+        ? dbSlots.map((s) => `${s.slotDate} ${s.slotTimeEst} (${s.assignedTo} - ${s.title})`).join(', ')
+        : rawOrg.calendarSlots,
+  };
 
   const ticket =
     params.existingTicket ??
@@ -131,6 +148,62 @@ export async function processIncomingCustomerMessage(params: {
   const ticketCode = ticket.ticketCode;
   const now = ticket.createdAt;
   const customerPhone = ticket.customerPhone;
+  const detectedLang = detectMessageLanguage(params.messageText);
+
+  // Check if sender is already BLOCKED in CRM!
+  const existingCustomer = await store.getCustomerByPhone(org.slug, customerPhone);
+  if (existingCustomer?.status === 'blocked') {
+    ticket.status = 'quarantined';
+    ticket.securityVerdict = 'blocked';
+    ticket.escalationReasons = ['Sender phone number is BLOCKED in Customer Registry (CRM).'];
+    ticket.bossNote = 'Auto-dropped: sender is blocked by Security / Boss.';
+    ticket.resolvedAt = new Date().toISOString();
+    await store.upsertTicket(ticket);
+
+    await store.addMessage({
+      id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+      organizationId: org.id,
+      orgSlug: org.slug,
+      customerPhone,
+      ticketId,
+      sender: 'customer',
+      text: params.messageText,
+      createdAt: now,
+    });
+    await store.addMessage({
+      id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+      organizationId: org.id,
+      orgSlug: org.slug,
+      customerPhone,
+      ticketId,
+      sender: 'system',
+      text:
+        detectedLang === 'Español'
+          ? '🚫 Este número está bloqueado por seguridad. Tu mensaje no fue procesado.'
+          : '🚫 This phone number is currently blocked by Security. Your message was not processed.',
+      createdAt: new Date().toISOString(),
+    });
+
+    emitOfficeEvent(
+      'security_blocked',
+      ticketCode,
+      org.slug,
+      'DWIGHT — BLOCKED SENDER!',
+      `DENIED! ${ticket.customerName} (${customerPhone}) is on the blacklist. Zero AI tokens wasted!`,
+      `${ticketCode} • BLACKLISTED`
+    );
+    await logAudit(org.id, ticketCode, 'Security Dwight', 'BLOCKED_SENDER_DROPPED', `${customerPhone} is blocked.`, 'error');
+    return ticket;
+  }
+
+  // Upsert customer into Neon CRM automatically
+  await store.upsertCustomer({
+    orgSlug: org.slug,
+    name: ticket.customerName,
+    phone: customerPhone,
+    language: detectedLang,
+    incrementMessages: 1,
+  });
 
   // Stage 0: Incoming SMS
   emitOfficeEvent(
@@ -138,20 +211,20 @@ export async function processIncomingCustomerMessage(params: {
     ticketCode,
     org.slug,
     'INCOMING SMS GATEWAY',
-    `New SMS for ${org.name} from ${ticket.customerName}${params.files.length > 0 ? ` (+${params.files.length} attachment)` : ''}. Routing to Security Desk...`,
+    `New ${detectedLang} SMS from ${ticket.customerName} (${customerPhone}) for ${org.name}${params.files.length > 0 ? ` (+${params.files.length} file)` : ''}!`,
     `${ticketCode} • INCOMING`
   );
-  await logAudit(org.id, ticketCode, 'SMS Gateway', 'INCOMING_SMS', params.messageText.slice(0, 160), 'info');
-  await sleep(450);
+  await logAudit(org.id, ticketCode, 'SMS Gateway', 'INCOMING_SMS', `[${detectedLang}] ${params.messageText.slice(0, 150)}`, 'info');
+  await sleep(380);
 
-  // Stage 1: Security Guard ("El Segurata")
+  // Stage 1: Security Guard (Dwight — behind his security desk!)
   emitOfficeEvent(
     'security_scanning',
     ticketCode,
     org.slug,
-    'SECURITY DESK (DWIGHT)',
-    `Scanning message, URLs, and ${params.files.length} file(s) with Magic-Byte Inspector, URLhaus, and VirusTotal v3...`,
-    `${ticketCode} • SECURITY SCAN`
+    'DWIGHT (SECURITY DESK)',
+    `FALSE! Nobody enters without clearance. Scanning magic bytes, URLs, prompt-injection & ${params.files.length} file(s)...`,
+    `${ticketCode} • DWIGHT SCAN`
   );
 
   const security = await runSecurityGuard(ticketId, params.messageText, params.files);
@@ -159,7 +232,6 @@ export async function processIncomingCustomerMessage(params: {
   ticket.securityScans = security.scans;
   ticket.securityVerdict = security.overallVerdict;
 
-  // Store customer chat message (with attachment metadata)
   const customerMsg: ChatMessage = {
     id: `msg_${crypto.randomUUID().slice(0, 10)}`,
     organizationId: org.id,
@@ -173,40 +245,48 @@ export async function processIncomingCustomerMessage(params: {
   };
   await store.addMessage(customerMsg);
 
-  await sleep(450);
+  await sleep(380);
 
   if (security.overallVerdict === 'blocked') {
-    ticket.status = 'quarantined';
-    ticket.escalationReasons = ['Blocked by Security Guard: malicious file, spoofed header, or dangerous link detected.'];
-    ticket.resolvedAt = new Date().toISOString();
-    await store.upsertTicket(ticket);
-
     const blockReason =
       security.scans
         .flatMap((s) => s.checks)
         .find((c) => c.status === 'fail')?.detail || 'Malicious payload quarantined.';
 
+    const alertReply =
+      detectedLang === 'Español'
+        ? `⚠️ Alerta de Seguridad (${org.name}): Se ha encontrado contenido malicioso o inseguro en tu mensaje o archivo adjunto (${blockReason}) y fue bloqueado automáticamente. Por favor reenvía tu consulta sin enlaces sospechosos ni archivos peligrosos.`
+        : `⚠️ Security Alert (${org.name}): Malicious or unsafe content was detected in your message or attachment (${blockReason}) and was automatically blocked. Please resend without suspicious links or unsafe files.`;
+
+    ticket.status = 'quarantined';
+    ticket.finalReply = alertReply;
+    ticket.escalationReasons = [`Blocked by Security Dwight: ${blockReason}`];
+    ticket.resolvedAt = new Date().toISOString();
+    await store.upsertTicket(ticket);
+
     emitOfficeEvent(
       'security_blocked',
       ticketCode,
       org.slug,
-      'SECURITY DESK — RED ALERT!',
-      `QUARANTINED! ${blockReason} Blocked before reaching AI agents.`,
-      `${ticketCode} • BLOCKED`
+      'DWIGHT — RED ALERT!',
+      `THREAT NEUTRALIZED! ${blockReason} Sent automatic security warning to sender — Boss can permanently block this number!`,
+      `${ticketCode} • QUARANTINED`
     );
 
+    // Reply directly to customer with the malicious content alert!
     await store.addMessage({
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       organizationId: org.id,
       orgSlug: org.slug,
       customerPhone,
       ticketId,
-      sender: 'system',
-      text: `Security Shield Blocked Attachment/Link: ${blockReason}`,
+      sender: 'agent',
+      text: alertReply,
+      badge: '🛡️ Security Guard • Automated Threat Alert',
       createdAt: new Date().toISOString(),
     });
 
-    await logAudit(org.id, ticketCode, 'Security Guard', 'THREAT_QUARANTINED', blockReason, 'error');
+    await logAudit(org.id, ticketCode, 'Security Dwight', 'THREAT_QUARANTINED', blockReason, 'error');
     return ticket;
   }
 
@@ -215,56 +295,59 @@ export async function processIncomingCustomerMessage(params: {
   ticket.isHighImportance = importance.isHighImportance;
   ticket.importanceReason = importance.reason;
 
+  if (importance.isHighImportance) {
+    await store.setCustomerStatus(org.slug, customerPhone, 'vip');
+  }
+
   emitOfficeEvent(
     'security_passed',
     ticketCode,
     org.slug,
-    'SECURITY DESK (DWIGHT)',
+    'DWIGHT (SECURITY DESK)',
     importance.isHighImportance
-      ? `HIGH IMPORTANCE (${importance.reason})! Waking the Sleeping Executive AI Manager to supervise the 4-AI Jury!`
+      ? `CODE GOLD! ${importance.reason} — Ringing the VIP bell to wake our sleeping GPT-5 Executive Manager!`
       : security.overallVerdict === 'warning'
-        ? 'Scan finished with MEDIUM warning (suspicious domain/TLD). Flagging for Boss review and passing to Reception.'
-        : 'All files, magic bytes, and URLs cleared! Passing verified folder to Reception Desk.',
-    `${ticketCode} • ${importance.isHighImportance ? 'VIP PRIORITY!' : 'SCAN ' + security.overallVerdict.toUpperCase()}`
+        ? 'Medium-risk link warning logged. Handing folder to Pam with a yellow flag for Boss.'
+        : 'Clear! Bears, Beets, Clean Packets. Passing verified folder to Reception Pam.',
+    `${ticketCode} • ${importance.isHighImportance ? 'VIP PRIORITY!' : 'CLEAR ✓'}`
   );
 
   if (importance.isHighImportance) {
-    await sleep(350);
+    await sleep(320);
     emitOfficeEvent(
       'manager_waking',
       ticketCode,
       org.slug,
-      'SLEEPING MANAGER AI — WAKING UP!',
-      `Dwight rang the VIP alarm (${importance.reason})! High-Tier Manager AI is waking up to watch the 4-AI Conference Table...`,
+      'EXECUTIVE MANAGER AI — WAKING UP!',
+      `Yawn... Dwight rang the VIP alarm (${importance.reason}). Standing up to supervise all 4 jurors!`,
       `${ticketCode} • MANAGER AWAKE`
     );
-    await logAudit(org.id, ticketCode, 'Security Guard', 'VIP_MANAGER_WOKE', importance.reason || 'High importance', 'warn');
+    await logAudit(org.id, ticketCode, 'Security Dwight', 'VIP_MANAGER_WOKE', importance.reason || 'High importance', 'warn');
   }
 
   await logAudit(
     org.id,
     ticketCode,
-    'Security Guard',
+    'Security Dwight',
     'SECURITY_SCAN_OK',
     `Verdict: ${security.overallVerdict.toUpperCase()} (${security.scans.length} target(s) verified).`,
     security.overallVerdict === 'warning' ? 'warn' : 'success'
   );
-  await sleep(450);
+  await sleep(380);
 
-  // Fetch recent conversation history for this specific customer phone thread
   const priorMessages = (await store.getMessages(org.slug))
     .filter((m) => m.sender !== 'system' && (m.customerPhone || '+1 (305) 555-0184') === customerPhone)
     .slice(-6)
     .map((m) => ({ sender: m.sender, text: m.text }));
 
-  // Stage 2: Reception / Customer Support Agent
+  // Stage 2: Reception (Pam)
   emitOfficeEvent(
     'agent_drafting',
     ticketCode,
     org.slug,
-    'RECEPTION AGENT (PAM)',
-    `Reading ${org.name} isolated catalog${security.attachments.length > 0 ? ' + verified attachments' : ''} and drafting customer reply...`,
-    `${ticketCode} • DRAFTING`
+    'PAM (RECEPTION & CRM)',
+    `Hi, Pam here! Checking ${org.name}'s Neon DB Guidelines & live EST Calendar, drafting reply in ${detectedLang}...`,
+    `${ticketCode} • PAM DRAFTING`
   );
 
   const supportResult = await generateSupportDraft({
@@ -279,17 +362,17 @@ export async function processIncomingCustomerMessage(params: {
   ticket.extractedFacts = supportResult.extractedFacts;
   ticket.draftReply = supportResult.draft;
   await store.upsertTicket(ticket);
-  await logAudit(org.id, ticketCode, 'Reception Agent', 'DRAFT_CREATED', ticket.draftReply.slice(0, 160), 'info');
-  await sleep(450);
+  await logAudit(org.id, ticketCode, 'Pam (Reception AI)', 'DRAFT_CREATED', `[${detectedLang}] ${ticket.draftReply.slice(0, 150)}`, 'info');
+  await sleep(380);
 
-  // Stage 3: 4-Model AI Jury Rapid 4-Pillar Debate in Conference Room
+  // Stage 3: 4-Model AI Jury Rapid 4-Pillar Debate
   emitOfficeEvent(
     'jury_deliberating',
     ticketCode,
     org.slug,
-    'CONFERENCE ROOM — 4-AI RAPID DEBATE',
-    'Claude Sonnet (Brand), Gemini (Context), GPT (Tone) & DeepSeek (Policy) are rapidly debating all 4 pillars!',
-    `${ticketCode} • 4-PILLAR DEBATE`
+    'CONFERENCE ROOM — 4-PILLAR DEBATE',
+    'Claude Sonnet (Brand), Gemini (Context), GPT (Tone) & DeepSeek (Policy) are scoring all 4 pillars!',
+    `${ticketCode} • 4-AI DEBATE`
   );
 
   let verdicts = await runFourModelJury({
@@ -309,8 +392,8 @@ export async function processIncomingCustomerMessage(params: {
       'jury_rewrite',
       ticketCode,
       org.slug,
-      'JURY → RECEPTION AUTO-REWRITE',
-      `Jury spotted a gap (${critiqueSummary.slice(0, 95)}...). Reception Pam is rewriting!`,
+      'JURY → PAM AUTO-REWRITE',
+      `Jury caught a detail (${critiqueSummary.slice(0, 90)}...). Pam is polishing the draft!`,
       `${ticketCode} • SELF-CORRECT`
     );
     await logAudit(org.id, ticketCode, '4-AI Jury', 'AUTO_REWRITE_TRIGGERED', critiqueSummary, 'warn');
@@ -339,14 +422,18 @@ export async function processIncomingCustomerMessage(params: {
 
   const avgBrand = Math.round(verdicts.reduce((s, v) => s + v.brandScore, 0) / verdicts.length);
   const avgContext = Math.round(verdicts.reduce((s, v) => s + v.contextScore, 0) / verdicts.length);
-  const avgOverall = Math.round(verdicts.reduce((s, v) => s + v.overallScore, 0) / verdicts.length);
+  const avgTone = Math.round(verdicts.reduce((s, v) => s + (v.toneScore ?? v.overallScore), 0) / verdicts.length);
+  const avgPolicy = Math.round(verdicts.reduce((s, v) => s + (v.policyScore ?? v.brandScore), 0) / verdicts.length);
+  const avgOverall = Math.round((avgBrand + avgContext + avgTone + avgPolicy) / 4);
 
   ticket.juryVerdicts = verdicts;
   ticket.avgBrandScore = avgBrand;
   ticket.avgContextScore = avgContext;
+  ticket.avgToneScore = avgTone;
+  ticket.avgPolicyScore = avgPolicy;
   ticket.avgOverallScore = avgOverall;
 
-  // Stage 3B: High-Tier Executive Manager AI Oversight (only wakes for High-Importance or split Jury!)
+  // Stage 3B: High-Tier Sleeping Manager AI Oversight
   const escalateVotes = verdicts.filter((v) => v.vote === 'escalate' || v.vote === 'revise');
   const criticalVetoes = verdicts.filter((v) => v.overallScore < 65);
   const shouldWakeManager = ticket.isHighImportance || escalateVotes.length >= 2 || criticalVetoes.length > 0;
@@ -362,9 +449,9 @@ export async function processIncomingCustomerMessage(params: {
       'manager_overseeing',
       ticketCode,
       org.slug,
-      'EXECUTIVE MANAGER AI — SUPERVISING 4 JURORS',
-      `High-Tier AI Manager walked to the Conference Table to audit Claude Sonnet, Gemini, GPT & DeepSeek (${wokeReason})...`,
-      `${ticketCode} • MANAGER AUDIT`,
+      'GPT-5 MANAGER AI — SUPERVISING TABLE',
+      `Standing over the 4-AI Conference Table to audit Claude Sonnet, Gemini, GPT & DeepSeek (${wokeReason})...`,
+      `${ticketCode} • GPT-5 AUDIT`,
       verdicts
     );
 
@@ -382,10 +469,10 @@ export async function processIncomingCustomerMessage(params: {
       ticketCode,
       `Manager AI (${managerVerdict.modelId})`,
       'EXECUTIVE_OVERSIGHT',
-      `${managerVerdict.decision.toUpperCase()} (${managerVerdict.score}/100): ${managerVerdict.oversightNote}`,
+      `${managerVerdict.decision.toUpperCase()} (${managerVerdict.score}%): ${managerVerdict.oversightNote}`,
       managerVerdict.decision === 'escalate' ? 'warn' : 'success'
     );
-    await sleep(450);
+    await sleep(380);
   }
 
   // Determine Escalation Reasons
@@ -397,11 +484,9 @@ export async function processIncomingCustomerMessage(params: {
     reasons.push('Security Guard raised a medium-risk URL/file warning.');
   }
   if (avgOverall < org.minJuryScore) {
-    reasons.push(`Jury consensus (${avgOverall}/100) is below minimum threshold (${org.minJuryScore}/100).`);
+    reasons.push(`Jury consensus (${avgOverall}%) is below minimum threshold (${org.minJuryScore}%).`);
   }
 
-  // True 4-AI Jury Majority Consensus:
-  // Escalate if 2+ jurors object (no 3/4 majority), OR any juror flags a critical failure (< 65/100).
   if (escalateVotes.length >= 2) {
     reasons.push(
       `No Jury majority: ${escalateVotes.length}/4 AI Jurors requested review (${escalateVotes
@@ -410,7 +495,7 @@ export async function processIncomingCustomerMessage(params: {
     );
   } else if (criticalVetoes.length > 0) {
     reasons.push(
-      `Critical policy veto (${criticalVetoes
+      `Critical pillar veto (${criticalVetoes
         .map((v) => `${v.jurorId.toUpperCase()} ${v.overallScore}%`)
         .join(', ')}).`
     );
@@ -440,11 +525,11 @@ export async function processIncomingCustomerMessage(params: {
     ticketCode,
     '4-AI Jury',
     'JURY_VERDICT',
-    `Brand: ${avgBrand}/100 | Context: ${avgContext}/100 | Overall: ${avgOverall}/100 | Escalations: ${reasons.length}`,
+    `Total: ${avgOverall}% | Brand: ${avgBrand}% | Context: ${avgContext}% | Tone: ${avgTone}% | Policy: ${avgPolicy}% | Escalations: ${reasons.length}`,
     reasons.length > 0 ? 'warn' : 'success'
   );
 
-  await sleep(450);
+  await sleep(360);
 
   // Stage 4: Auto-Pilot vs Boss Corner Office (HITL)
   const shouldAutoSend = org.approvalMode === 'auto_pilot' && reasons.length === 0;
@@ -463,7 +548,7 @@ export async function processIncomingCustomerMessage(params: {
       ticketId,
       sender: 'agent',
       text: ticket.finalReply,
-      badge: `${org.name} • Auto-Pilot Sent (Jury ${avgOverall}/100)`,
+      badge: `${org.name} • Auto-Pilot Sent (Jury ${avgOverall}%)`,
       createdAt: new Date().toISOString(),
     });
 
@@ -471,13 +556,13 @@ export async function processIncomingCustomerMessage(params: {
       'auto_sent',
       ticketCode,
       org.slug,
-      'AUTO-PILOT DISPATCH',
-      `Unanimous Jury approval (${avgOverall}/100) + Clean Security Scan! Reply sent directly to customer SMS.`,
+      'AUTO-PILOT → SMS EXPRESS TRUCK',
+      `Consensus ${avgOverall}% (Brand ${avgBrand}% • Context ${avgContext}% • Tone ${avgTone}% • Policy ${avgPolicy}%)! Loading truck & shipping!`,
       `${ticketCode} • AUTO-SENT`,
       verdicts
     );
 
-    await logAudit(org.id, ticketCode, 'Auto-Pilot', 'SMS_AUTO_SENT', `Delivered automatically with ${avgOverall}/100 jury score.`, 'success');
+    await logAudit(org.id, ticketCode, 'Auto-Pilot', 'SMS_AUTO_SENT', `Delivered automatically (${avgOverall}% consensus).`, 'success');
   } else {
     ticket.status = 'pending_boss';
     await store.upsertTicket(ticket);
@@ -487,20 +572,13 @@ export async function processIncomingCustomerMessage(params: {
       'boss_pending',
       ticketCode,
       org.slug,
-      'BOSS CORNER OFFICE — APPROVAL NEEDED',
-      `Folder delivered to Boss desk! ${reasons[0] || 'Awaiting manual sign-off on PC or iPhone.'}`,
+      'MICHAEL (BOSS CORNER OFFICE)',
+      `World's Best Boss on deck! ${reasons[0] || 'Awaiting executive sign-off or No-Reply order.'}`,
       `${ticketCode} • BOSS QUEUE`,
       verdicts
     );
 
-    await logAudit(
-      org.id,
-      ticketCode,
-      'Boss Office',
-      'QUEUED_FOR_BOSS',
-      reasons.join(' '),
-      'warn'
-    );
+    await logAudit(org.id, ticketCode, 'Boss Office', 'QUEUED_FOR_BOSS', reasons.join(' '), 'warn');
   }
 
   return ticket;
@@ -508,20 +586,25 @@ export async function processIncomingCustomerMessage(params: {
 
 export async function resolveBossDecision(params: {
   ticketId: string;
-  action: 'approve' | 'edit_send' | 'rewrite' | 'reject';
+  action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
   editedReply?: string;
   bossNote?: string;
 }): Promise<ApprovalTicket> {
   const ticket = await store.getTicketById(params.ticketId);
-  if (!ticket) {
-    throw new Error('Ticket not found');
-  }
+  if (!ticket) throw new Error('Ticket not found');
 
-  const org = await store.getOrganizationBySlug(ticket.orgSlug);
+  const rawOrg = await store.getOrganizationBySlug(ticket.orgSlug);
   const otherOrg = await store.getOrganizationBySlug(ticket.orgSlug === 'cleaning' ? 'real_estate' : 'cleaning');
-  if (!org || !otherOrg) {
-    throw new Error('Organization not found');
-  }
+  if (!rawOrg || !otherOrg) throw new Error('Organization not found');
+
+  const dbSlots = (await store.getCalendarSlots(rawOrg.slug)).filter((s) => s.status === 'available');
+  const org = {
+    ...rawOrg,
+    calendarSlots:
+      dbSlots.length > 0
+        ? dbSlots.map((s) => `${s.slotDate} ${s.slotTimeEst} (${s.assignedTo} - ${s.title})`).join(', ')
+        : rawOrg.calendarSlots,
+  };
 
   if (params.action === 'rewrite') {
     ticket.attempts += 1;
@@ -533,8 +616,8 @@ export async function resolveBossDecision(params: {
       'jury_rewrite',
       ticket.ticketCode,
       ticket.orgSlug,
-      'BOSS → RECEPTION REWRITE',
-      `Boss requested rewrite: "${ticket.bossNote}". Reception & 4-AI Jury are regenerating the reply...`,
+      'MICHAEL → PAM REWRITE',
+      `"Make it punchier!" Boss note: "${ticket.bossNote}". Pam & 4-AI Jury are rewriting...`,
       `${ticket.ticketCode} • REWRITING`
     );
 
@@ -561,11 +644,18 @@ export async function resolveBossDecision(params: {
       hasAttachments: ticket.attachments.length > 0,
     });
 
+    const avgBrand = Math.round(newVerdicts.reduce((s, v) => s + v.brandScore, 0) / newVerdicts.length);
+    const avgContext = Math.round(newVerdicts.reduce((s, v) => s + v.contextScore, 0) / newVerdicts.length);
+    const avgTone = Math.round(newVerdicts.reduce((s, v) => s + (v.toneScore ?? v.overallScore), 0) / newVerdicts.length);
+    const avgPolicy = Math.round(newVerdicts.reduce((s, v) => s + (v.policyScore ?? v.brandScore), 0) / newVerdicts.length);
+
     ticket.draftReply = newDraft.draft;
     ticket.juryVerdicts = newVerdicts;
-    ticket.avgBrandScore = Math.round(newVerdicts.reduce((s, v) => s + v.brandScore, 0) / newVerdicts.length);
-    ticket.avgContextScore = Math.round(newVerdicts.reduce((s, v) => s + v.contextScore, 0) / newVerdicts.length);
-    ticket.avgOverallScore = Math.round(newVerdicts.reduce((s, v) => s + v.overallScore, 0) / newVerdicts.length);
+    ticket.avgBrandScore = avgBrand;
+    ticket.avgContextScore = avgContext;
+    ticket.avgToneScore = avgTone;
+    ticket.avgPolicyScore = avgPolicy;
+    ticket.avgOverallScore = Math.round((avgBrand + avgContext + avgTone + avgPolicy) / 4);
     ticket.status = 'pending_boss';
     await store.upsertTicket(ticket);
 
@@ -573,13 +663,33 @@ export async function resolveBossDecision(params: {
       'boss_pending',
       ticket.ticketCode,
       ticket.orgSlug,
-      'BOSS CORNER OFFICE — REVISED DRAFT READY',
-      `Attempt #${ticket.attempts} re-audited by Jury (${ticket.avgOverallScore}/100). Ready for Boss sign-off!`,
+      'BOSS OFFICE — REVISED DRAFT READY',
+      `Attempt #${ticket.attempts} re-audited (${ticket.avgOverallScore}% total). Back on Boss desk!`,
       `${ticket.ticketCode} • BOSS QUEUE`,
       newVerdicts
     );
 
     await logAudit(org.id, ticket.ticketCode, 'Regional Boss', 'REQUESTED_REWRITE', ticket.bossNote, 'info');
+    return ticket;
+  }
+
+  if (params.action === 'no_reply') {
+    ticket.status = 'rejected';
+    ticket.finalReply = null;
+    ticket.bossNote = params.bossNote?.trim() || 'Boss Order: Do Not Reply (No SMS sent to customer)';
+    ticket.resolvedAt = new Date().toISOString();
+    await store.upsertTicket(ticket);
+
+    emitOfficeEvent(
+      'boss_no_reply',
+      ticket.ticketCode,
+      ticket.orgSlug,
+      'MICHAEL — DO NOT REPLY ORDER',
+      `Boss ordered SILENCE on ${ticket.ticketCode}. Dismissed without sending any SMS to the customer!`,
+      `${ticket.ticketCode} • NO REPLY`
+    );
+
+    await logAudit(org.id, ticket.ticketCode, 'Regional Boss', 'BOSS_NO_REPLY_DISMISSED', ticket.bossNote, 'warn');
     return ticket;
   }
 
@@ -604,8 +714,8 @@ export async function resolveBossDecision(params: {
       'boss_rejected',
       ticket.ticketCode,
       ticket.orgSlug,
-      'BOSS CORNER OFFICE',
-      `Ticket ${ticket.ticketCode} rejected by Boss. Outgoing SMS cancelled.`,
+      'MICHAEL — REJECTED!',
+      `"NO! GOD! PLEASE NO!" Ticket ${ticket.ticketCode} rejected & saved to Rejected Log.`,
       `${ticket.ticketCode} • REJECTED`
     );
 
@@ -650,9 +760,9 @@ export async function resolveBossDecision(params: {
     'boss_approved',
     ticket.ticketCode,
     ticket.orgSlug,
-    'BOSS CORNER OFFICE — APPROVED!',
-    `Stamp approved! Official SMS dispatched to ${ticket.customerName}.`,
-    `${ticket.ticketCode} • SENT`
+    'MICHAEL — APPROVED! SHIP IT!',
+    `Stamped & loaded onto the SMS Express Truck for ${ticket.customerName}!`,
+    `${ticket.ticketCode} • SHIPPED`
   );
 
   await logAudit(

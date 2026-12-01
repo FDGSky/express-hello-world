@@ -30,6 +30,32 @@ export interface Organization {
   createdAt: string;
 }
 
+export interface CustomerRecord {
+  id: string;
+  orgSlug: 'real_estate' | 'cleaning';
+  name: string;
+  phone: string;
+  language: string;
+  status: 'active' | 'vip' | 'blocked';
+  notes: string;
+  messageCount: number;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
+export interface CalendarSlot {
+  id: string;
+  orgSlug: 'real_estate' | 'cleaning';
+  title: string;
+  slotDate: string; // MM/DD/YYYY
+  slotTimeEst: string; // e.g., 10:00 AM EST
+  assignedTo: string;
+  status: 'available' | 'booked';
+  customerName?: string | null;
+  customerPhone?: string | null;
+  createdAt: string;
+}
+
 export interface AttachmentRecord {
   id: string;
   filename: string;
@@ -65,6 +91,8 @@ export interface JurorVerdict {
   modelId: string;
   brandScore: number;
   contextScore: number;
+  toneScore: number;
+  policyScore: number;
   overallScore: number;
   vote: JurorVote;
   reasoning: string;
@@ -103,6 +131,8 @@ export interface ApprovalTicket {
   managerVerdict?: ManagerVerdict | null;
   avgBrandScore: number;
   avgContextScore: number;
+  avgToneScore: number;
+  avgPolicyScore: number;
   avgOverallScore: number;
   escalationReasons: string[];
   status: TicketStatus;
@@ -150,7 +180,8 @@ export type OfficeStage =
   | 'boss_pending'
   | 'auto_sent'
   | 'boss_approved'
-  | 'boss_rejected';
+  | 'boss_rejected'
+  | 'boss_no_reply';
 
 export interface OfficeEvent {
   id: string;
@@ -167,8 +198,9 @@ export interface OfficeEvent {
 export interface SystemStatus {
   database: 'neon_connected' | 'memory_fallback';
   aiEngine: 'openrouter_live' | 'smart_simulation';
-  virusTotal: 'connected' | 'local_and_urlhaus_only';
+  virusTotal: 'connected' | 'not_connected';
   twilioReady: boolean;
+  calendarSync: 'neon_db_calendar';
   accessGateEnabled: boolean;
   dailyAiCalls: number;
   dailyAiBudget: number;
@@ -186,6 +218,8 @@ export interface SystemStatus {
 
 export interface BootstrapPayload {
   organizations: Organization[];
+  customers: CustomerRecord[];
+  calendarSlots: CalendarSlot[];
   messages: ChatMessage[];
   tickets: ApprovalTicket[];
   auditLogs: AuditLogEntry[];

@@ -1,16 +1,33 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Download, Edit3, RefreshCw, ShieldCheck, ShieldAlert, XCircle, Smartphone } from 'lucide-react';
-import type { ApprovalTicket } from '../../shared/types.js';
+import {
+  Ban,
+  BellOff,
+  CheckCircle2,
+  Download,
+  Edit3,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  Smartphone,
+  XCircle,
+} from 'lucide-react';
+import type { ApprovalTicket, CustomerRecord } from '../../shared/types.js';
 import { formatEstDateTime } from '../api.js';
 
 interface BossApprovalPanelProps {
   tickets: ApprovalTicket[];
+  customers: CustomerRecord[];
   busyTicketId: string | null;
   onDecision: (params: {
     ticketId: string;
-    action: 'approve' | 'edit_send' | 'rewrite' | 'reject';
+    action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
     editedReply?: string;
     bossNote?: string;
+  }) => Promise<void>;
+  onToggleBlockSender: (params: {
+    orgSlug: 'real_estate' | 'cleaning';
+    phone: string;
+    currentlyBlocked: boolean;
   }) => Promise<void>;
 }
 
@@ -18,14 +35,16 @@ const QUICK_REJECT_REASONS = [
   'Off-brand tone',
   'Unauthorized discount/price',
   'Cross-business info leak',
-  'Incomplete answer',
+  'Wrong language / incomplete',
   'Needs human phone call',
 ];
 
 export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
   tickets,
+  customers,
   busyTicketId,
   onDecision,
+  onToggleBlockSender,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
@@ -44,6 +63,9 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
       : filter === 'rejected'
         ? tickets.filter((t) => t.status === 'rejected' || t.status === 'quarantined')
         : tickets;
+
+  const isPhoneBlocked = (orgSlug: 'real_estate' | 'cleaning', phone: string) =>
+    customers.some((c) => c.orgSlug === orgSlug && c.phone === phone && c.status === 'blocked');
 
   const exportRejectedCsv = () => {
     const rows = tickets
@@ -69,22 +91,32 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const PillarBar = ({ label, score, color }: { label: string; score: number; color: string }) => (
+    <div className="bg-[#080e1a] border border-slate-800 rounded px-1.5 py-1">
+      <div className="flex items-center justify-between text-[9px] font-bold">
+        <span className="text-slate-400">{label}</span>
+        <span className={score >= 80 ? 'text-emerald-300' : score >= 65 ? 'text-amber-300' : 'text-rose-300'}>
+          {score}%
+        </span>
+      </div>
+      <div className="h-1 mt-0.5 rounded-full bg-slate-800 overflow-hidden">
+        <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.max(4, Math.min(100, score))}%` }} />
+      </div>
+    </div>
+  );
+
   return (
     <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-[540px] lg:min-h-[620px]">
-      {/* Boss iPhone Header */}
-      <div className="bg-[#182235] px-3.5 py-3 border-b border-slate-700 space-y-2">
+      {/* Boss Header */}
+      <div className="bg-[#162033] px-3.5 py-3 border-b border-slate-700 space-y-2">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-full bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold shadow">
+            <div className="w-8 h-8 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold shadow">
               <Smartphone className="w-4 h-4" />
             </div>
             <div>
-              <div className="font-pixel font-extrabold text-xs text-amber-400">
-                3. BOSS iPHONE APPROVAL
-              </div>
-              <div className="text-[10px] text-slate-400">
-                Regional Boss (Admin) • PWA Ready
-              </div>
+              <div className="font-bold text-xs text-amber-400">3. BOSS APPROVAL QUEUE</div>
+              <div className="text-[10px] text-slate-400">Approve • Edit • No Reply • Block</div>
             </div>
           </div>
           <div className="flex items-center gap-1.5">
@@ -99,17 +131,17 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
               </button>
             )}
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs">
-              {pendingCount} Pending
+              {pendingCount}
             </span>
           </div>
         </div>
 
-        {/* 3 Tabs: Pending | Rejected Log | All */}
+        {/* 3 Tabs */}
         <div className="grid grid-cols-3 gap-1.5 text-[10px]">
           <button
             type="button"
             onClick={() => setFilter('pending')}
-            className={`py-1.5 rounded font-bold border ${
+            className={`py-1.5 rounded-lg font-bold border ${
               filter === 'pending'
                 ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
                 : 'bg-slate-800/70 text-slate-400 border-slate-700'
@@ -120,18 +152,18 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
           <button
             type="button"
             onClick={() => setFilter('rejected')}
-            className={`py-1.5 rounded font-bold border ${
+            className={`py-1.5 rounded-lg font-bold border ${
               filter === 'rejected'
                 ? 'bg-rose-500/20 text-rose-300 border-rose-500/50'
                 : 'bg-slate-800/70 text-slate-400 border-slate-700'
             }`}
           >
-            Rejected Log ({rejectedCount})
+            Blocked/Rej ({rejectedCount})
           </button>
           <button
             type="button"
             onClick={() => setFilter('all')}
-            className={`py-1.5 rounded font-bold border ${
+            className={`py-1.5 rounded-lg font-bold border ${
               filter === 'all'
                 ? 'bg-sky-500/20 text-sky-300 border-sky-500/50'
                 : 'bg-slate-800/70 text-slate-400 border-slate-700'
@@ -151,13 +183,13 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
               {filter === 'rejected'
                 ? 'No rejected or quarantined chats yet'
                 : filter === 'pending'
-                  ? 'No drafts waiting for Boss sign-off'
+                  ? 'All clear! Auto-Pilot is handling routine SMS.'
                   : 'No tickets yet'}
             </div>
             <p className="text-[11px] leading-relaxed">
               {filter === 'rejected'
-                ? 'Every chat rejected by the Boss or quarantined by Security Dwight is permanently logged here with its exact reason.'
-                : 'Send an SMS on the left to watch it move through Security, Reception, Brand/Msg QA, and the 4-AI Jury.'}
+                ? 'Malicious threats, No-Reply dismissals, and Boss rejections are logged here with 1-click sender blocking.'
+                : 'Run the Live Multi-Client Test or send a VIP / Policy Trap SMS to watch escalations land here.'}
             </p>
           </div>
         )}
@@ -168,6 +200,9 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
           const isEditing = editingId === t.id;
           const isRewriting = rewriteId === t.id;
           const isRejecting = rejectingId === t.id;
+          const blocked = isPhoneBlocked(t.orgSlug, t.customerPhone);
+          const avgTone = t.avgToneScore || t.avgOverallScore;
+          const avgPolicy = t.avgPolicyScore || t.avgBrandScore;
 
           return (
             <div
@@ -184,7 +219,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
               <div className="flex items-start justify-between gap-2">
                 <div>
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    <span className="font-pixel font-extrabold text-amber-300">{t.ticketCode}</span>
+                    <span className="font-mono font-extrabold text-amber-300">{t.ticketCode}</span>
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-200">
                       {t.orgSlug === 'cleaning' ? '🧹' : '🏢'} {t.orgName}
                     </span>
@@ -198,7 +233,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     )}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
-                    {t.customerName} • {formatEstDateTime(t.createdAt)}
+                    {t.customerName} ({t.customerPhone}) • {formatEstDateTime(t.createdAt)}
                   </div>
                 </div>
                 <span
@@ -214,17 +249,35 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </span>
               </div>
 
-              {/* Rejected / Quarantined Reason Banner */}
+              {/* Rejected / Quarantined Reason Banner + Block Sender Action */}
               {(t.status === 'rejected' || t.status === 'quarantined') && (
-                <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 p-2 text-[11px] text-rose-200 space-y-0.5">
+                <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 p-2 text-[11px] text-rose-200 space-y-1.5">
                   <div className="font-extrabold text-rose-300">
-                    {t.status === 'quarantined' ? '🛡️ SECURITY QUARANTINE REASON:' : '✕ BOSS REJECTION REASON:'}
+                    {t.status === 'quarantined' ? '🛡️ SECURITY QUARANTINE:' : '✕ BOSS DECISION:'}
                   </div>
                   <div>{t.bossNote || t.escalationReasons[0] || 'Rejected by Boss.'}</div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onToggleBlockSender({
+                        orgSlug: t.orgSlug,
+                        phone: t.customerPhone,
+                        currentlyBlocked: blocked,
+                      })
+                    }
+                    className={`w-full py-1.5 rounded-lg font-bold text-[10px] flex items-center justify-center gap-1 border ${
+                      blocked
+                        ? 'bg-emerald-950/70 hover:bg-emerald-900/70 text-emerald-300 border-emerald-500/50'
+                        : 'bg-rose-900/80 hover:bg-rose-800 text-white border-rose-400/60'
+                    }`}
+                  >
+                    <Ban className="w-3 h-3" />
+                    {blocked ? `Unblock Sender (${t.customerPhone})` : `Block Sender Number (${t.customerPhone})`}
+                  </button>
                 </div>
               )}
 
-              {/* Customer Incoming Message + Verified Attachments */}
+              {/* Customer Incoming Message */}
               <div className="rounded-lg bg-[#0b111c] p-2 border border-slate-700/80 space-y-1.5">
                 <div className="text-[10px] font-bold text-slate-400">CUSTOMER SMS:</div>
                 <div className="text-slate-200 leading-snug">{t.incomingText}</div>
@@ -268,28 +321,38 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                   ) : (
                     <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
                   )}
-                  Security Guard: {t.securityVerdict.toUpperCase()}
+                  Dwight Security: {t.securityVerdict.toUpperCase()}
                 </span>
                 <span className="text-slate-400">
                   {t.securityScans.length} scan(s) • {t.attachments.length} file(s)
                 </span>
               </div>
 
-              {/* 4-AI Jury Panel Scores */}
+              {/* 4-AI Jury Panel — Total Overall + 4 Specific Concordance Pillars! */}
               {t.juryVerdicts.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-bold">
-                    <span className="text-sky-300">⚖️ 4-AI JURY CONSENSUS</span>
-                    <span className="text-amber-300">
-                      Brand {t.avgBrandScore}% • Context {t.avgContextScore}%
+                  <div className="flex items-center justify-between text-[10px] font-extrabold">
+                    <span className="text-sky-300">⚖️ 4-AI JURY CONCORDANCE</span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-mono">
+                      TOTAL {t.avgOverallScore}%
                     </span>
                   </div>
+
+                  {/* 4 Specific Pillar Concordance Bars */}
+                  <div className="grid grid-cols-2 gap-1">
+                    <PillarBar label="1. Brand Voice" score={t.avgBrandScore} color="bg-amber-400" />
+                    <PillarBar label="2. Chat Context" score={t.avgContextScore} color="bg-sky-400" />
+                    <PillarBar label="3. Sales Tone" score={avgTone} color="bg-emerald-400" />
+                    <PillarBar label="4. Policy & Risk" score={avgPolicy} color="bg-purple-400" />
+                  </div>
+
+                  {/* Individual Juror Votes + per-pillar scores */}
                   <div className="grid grid-cols-2 gap-1.5">
                     {t.juryVerdicts.map((v) => (
                       <div
                         key={v.jurorId}
                         title={`${v.modelId} — ${v.reasoning}`}
-                        className="rounded bg-[#0b111c] border border-slate-700/80 px-2 py-1 text-[10px]"
+                        className="rounded-lg bg-[#0b111c] border border-slate-700/80 px-2 py-1.5 text-[10px]"
                       >
                         <div className="flex items-center justify-between font-bold gap-1">
                           <span className="uppercase text-slate-200 flex items-center gap-1">
@@ -308,8 +371,13 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                             {v.overallScore}% {v.vote === 'approve' ? '✓' : '⚠'}
                           </span>
                         </div>
-                        <div className="text-[9px] text-slate-500 truncate">{v.modelId}</div>
-                        <div className="text-[10px] text-slate-300 leading-snug mt-0.5">{v.reasoning}</div>
+                        <div className="font-mono text-[8.5px] text-slate-400 mt-0.5">
+                          B:{v.brandScore}% • C:{v.contextScore}% • T:{v.toneScore ?? v.overallScore}% • P:
+                          {v.policyScore ?? v.brandScore}%
+                        </div>
+                        <div className="text-[9.5px] text-slate-300 leading-snug mt-0.5 line-clamp-2">
+                          {v.reasoning}
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -321,7 +389,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 <div className="rounded-lg bg-amber-950/40 border border-amber-400/60 p-2 space-y-1 text-[10px]">
                   <div className="flex items-center justify-between gap-1 font-extrabold">
                     <span className="text-amber-300 flex items-center gap-1">
-                      ⚡ HIGH-PRIORITY • MANAGER AI OVERSIGHT
+                      ⚡ GPT-5 MANAGER OVERSIGHT
                       <span
                         className={`text-[8px] px-1 rounded ${
                           t.managerVerdict.simulated
@@ -332,13 +400,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         {t.managerVerdict.simulated ? 'SIM' : 'LIVE'}
                       </span>
                     </span>
-                    <span
-                      className={
-                        t.managerVerdict.decision === 'approve'
-                          ? 'text-emerald-300'
-                          : 'text-amber-300'
-                      }
-                    >
+                    <span className={t.managerVerdict.decision === 'approve' ? 'text-emerald-300' : 'text-amber-300'}>
                       {t.managerVerdict.score}% • {t.managerVerdict.decision.toUpperCase()}
                     </span>
                   </div>
@@ -346,9 +408,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     <span className="truncate font-mono">{t.managerVerdict.modelId}</span>
                     <span className="truncate text-amber-300/90">{t.managerVerdict.wokeReason}</span>
                   </div>
-                  <div className="text-[10px] text-amber-100 leading-snug">
-                    {t.managerVerdict.oversightNote}
-                  </div>
+                  <div className="text-[10px] text-amber-100 leading-snug">{t.managerVerdict.oversightNote}</div>
                 </div>
               )}
 
@@ -403,7 +463,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                       }}
                       className="flex-1 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]"
                     >
-                      Send Back to AI
+                      Send Back to Pam
                     </button>
                     <button
                       type="button"
@@ -416,11 +476,11 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </div>
               )}
 
-              {/* Boss Rejection Reason Form (logged permanently!) */}
+              {/* Boss Rejection Reason Form */}
               {isPending && isRejecting && (
                 <div className="space-y-2 rounded-lg bg-rose-950/40 border border-rose-500/50 p-2.5">
                   <div className="text-[10px] font-extrabold text-rose-300">
-                    WHY ARE YOU REJECTING THIS CHAT? (Saved to Rejected Log)
+                    REJECTION REASON (Saved to Log):
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {QUICK_REJECT_REASONS.map((tag) => (
@@ -442,7 +502,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     type="text"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
-                    placeholder="Or type custom rejection reason..."
+                    placeholder="Or type custom reason..."
                     className="w-full rounded bg-[#080e19] border border-rose-500 px-2.5 py-1.5 text-xs text-white focus:outline-none"
                   />
                   <div className="flex gap-1.5">
@@ -460,7 +520,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                       }}
                       className="flex-1 py-1.5 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-bold text-[11px]"
                     >
-                      Confirm Reject & Log
+                      Confirm Reject
                     </button>
                     <button
                       type="button"
@@ -473,7 +533,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </div>
               )}
 
-              {/* Boss Action Buttons */}
+              {/* Boss Action Buttons (Including 1-Click DO NOT REPLY Order!) */}
               {isPending && !isRewriting && !isRejecting && (
                 <div className="grid grid-cols-2 gap-1.5 pt-1">
                   {isEditing ? (
@@ -491,14 +551,14 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         }}
                         className="py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Save & Send SMS
+                        <CheckCircle2 className="w-3.5 h-3.5" /> Save & Ship
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
                         className="py-2 rounded-lg bg-slate-800 text-slate-300 font-bold text-xs"
                       >
-                        Cancel Edit
+                        Cancel
                       </button>
                     </>
                   ) : (
@@ -510,7 +570,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         className="col-span-2 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        {isBusy ? 'Dispatching...' : 'Approve & Load SMS Truck'}
+                        {isBusy ? 'Dispatching...' : 'Approve & Dispatch 3D Truck'}
                       </button>
                       <button
                         type="button"
@@ -537,13 +597,22 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
+                        title="Order zero reply: dismiss this ticket without sending any SMS to the customer"
+                        onClick={() => onDecision({ ticketId: t.id, action: 'no_reply' })}
+                        className="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-[11px] flex items-center justify-center gap-1"
+                      >
+                        <BellOff className="w-3.5 h-3.5 text-slate-400" /> Do Not Reply
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
                         onClick={() => {
                           setRejectingId(t.id);
                           setRejectReason('');
                         }}
-                        className="col-span-2 py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/40 font-bold text-[11px] flex items-center justify-center gap-1"
+                        className="py-1.5 rounded-lg bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 border border-rose-500/40 font-bold text-[11px] flex items-center justify-center gap-1"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Reject & Log Reason
+                        <XCircle className="w-3.5 h-3.5" /> Reject + Note
                       </button>
                     </>
                   )}
@@ -555,8 +624,8 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
       </div>
 
       {/* Footer */}
-      <div className="bg-[#182235] px-3 py-2 border-t border-slate-700 text-[10px] text-slate-400 flex items-center justify-between">
-        <span>📱 Open on iPhone Safari → Share → Add to Home Screen</span>
+      <div className="bg-[#162033] px-3 py-2 border-t border-slate-700 text-[10px] text-slate-400 flex items-center justify-between">
+        <span>📱 PWA Ready • Test Mode Active</span>
       </div>
     </div>
   );

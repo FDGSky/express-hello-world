@@ -2,18 +2,22 @@ import type {
   ApprovalMode,
   ApprovalTicket,
   BootstrapPayload,
+  CalendarSlot,
+  CustomerRecord,
   OfficeEvent,
   Organization,
 } from '../shared/types.js';
 
 export function formatEstTime(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    }).format(new Date(iso)) + ' EST';
+    return (
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(iso)) + ' EST'
+    );
   } catch {
     return iso;
   }
@@ -21,15 +25,17 @@ export function formatEstTime(iso: string): string {
 
 export function formatEstDateTime(iso: string): string {
   try {
-    return new Intl.DateTimeFormat('en-US', {
-      timeZone: 'America/New_York',
-      month: '2-digit',
-      day: '2-digit',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-      hour12: true,
-    }).format(new Date(iso)) + ' EST';
+    return (
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: 'America/New_York',
+        month: '2-digit',
+        day: '2-digit',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+        hour12: true,
+      }).format(new Date(iso)) + ' EST'
+    );
   } catch {
     return iso;
   }
@@ -84,7 +90,7 @@ export async function sendCustomerSms(params: {
 
 export async function sendBossDecision(params: {
   ticketId: string;
-  action: 'approve' | 'edit_send' | 'rewrite' | 'reject';
+  action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
   editedReply?: string;
   bossNote?: string;
 }): Promise<{ ticket: ApprovalTicket }> {
@@ -102,6 +108,78 @@ export async function sendBossDecision(params: {
     throw new Error(err.error || 'Failed to submit decision');
   }
   return res.json();
+}
+
+export async function saveCustomer(params: {
+  orgSlug: 'real_estate' | 'cleaning';
+  name: string;
+  phone: string;
+  language?: string;
+  notes?: string;
+  status?: 'active' | 'vip' | 'blocked';
+}): Promise<{ customer: CustomerRecord }> {
+  const res = await fetch('/api/customers', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Failed to save customer' }));
+    throw new Error(err.error || 'Failed to save customer');
+  }
+  return res.json();
+}
+
+export async function setCustomerStatus(params: {
+  orgSlug: 'real_estate' | 'cleaning';
+  phone: string;
+  status: 'active' | 'vip' | 'blocked';
+  notes?: string;
+}): Promise<{ customer: CustomerRecord }> {
+  const res = await fetch('/api/customers/status', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ error: 'Failed to update customer status' }));
+    throw new Error(err.error || 'Failed to update customer status');
+  }
+  return res.json();
+}
+
+export async function createCalendarSlot(params: {
+  orgSlug: 'real_estate' | 'cleaning';
+  title: string;
+  slotDate: string;
+  slotTimeEst: string;
+  assignedTo: string;
+}): Promise<{ slot: CalendarSlot }> {
+  const res = await fetch('/api/calendar', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error('Failed to create calendar slot');
+  return res.json();
+}
+
+export async function updateCalendarSlot(
+  id: string,
+  patch: { status: 'available' | 'booked'; customerName?: string | null; customerPhone?: string | null }
+): Promise<{ slot: CalendarSlot }> {
+  const res = await fetch(`/api/calendar/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
+  });
+  if (!res.ok) throw new Error('Failed to update calendar slot');
+  return res.json();
+}
+
+export async function deleteCalendarSlot(id: string): Promise<void> {
+  const res = await fetch(`/api/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('Failed to delete calendar slot');
 }
 
 export async function updateOrganization(

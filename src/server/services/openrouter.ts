@@ -16,6 +16,13 @@ interface OpenRouterMessageContent {
 
 let cachedDailyCalls = 0;
 
+export function detectMessageLanguage(text: string): 'Español' | 'English' {
+  const spanishHits = text.match(
+    /\b(hola|buenos|buenas|precio|cuanto|cuánto|limpieza|casa|apartamento|condo|disponible|cita|mañana|viernes|sábado|sabado|lunes|descuento|quiero|necesito|tienen|puedo|gracias|urgente|contrato|propiedad|visita|por favor|ayuda|habla|español)\b|[¿¡ñáéíóú]/gi
+  );
+  return spanishHits && spanishHits.length >= 2 ? 'Español' : 'English';
+}
+
 export function getActiveModels() {
   return {
     support: process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini',
@@ -29,7 +36,9 @@ export function getActiveModels() {
 
 export async function getAiUsageStats() {
   cachedDailyCalls = await store.getDailyAiCalls();
-  const budget = Number(process.env.DAILY_AI_BUDGET_CALLS || 600);
+  // Guarantee at least 1,000 daily calls in demo/test mode even if an older 200 env var exists
+  const envBudget = Number(process.env.DAILY_AI_BUDGET_CALLS || 1000);
+  const budget = Math.max(1000, Number.isFinite(envBudget) ? envBudget : 1000);
   return {
     dailyAiCalls: cachedDailyCalls,
     dailyAiBudget: budget,
@@ -48,21 +57,21 @@ const JUROR_CONFIGS: Array<{
   {
     id: 'claude',
     name: 'Claude Sonnet (Brand Guardian)',
-    pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand tone, USD pricing, EPA/Fair Housing promises, and zero unapproved claims.',
+    pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand voice, USD pricing, EPA/Fair Housing promises, and zero unapproved claims.',
     envKey: 'MODEL_JURY_CLAUDE',
     defaultModel: 'anthropic/claude-sonnet-5.5',
   },
   {
     id: 'gemini',
     name: 'Gemini (Context & Schedule)',
-    pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, and EST calendar slots.',
+    pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, language match, and EST MM/DD/YYYY calendar slots.',
     envKey: 'MODEL_JURY_GEMINI',
     defaultModel: 'google/gemini-3.8-flash',
   },
   {
     id: 'gpt',
     name: 'GPT (Sales Tone & Clarity)',
-    pillar: 'PILLAR 3 — CUSTOMER EXPERIENCE & CLARITY: Strictly verify SMS conciseness, warmth, clear next step, and zero ambiguity.',
+    pillar: 'PILLAR 3 — CUSTOMER EXPERIENCE & CLARITY: Strictly verify warmth, language fluency (English/Spanish/etc.), SMS conciseness, and clear next step.',
     envKey: 'MODEL_JURY_GPT',
     defaultModel: 'openai/gpt-4o-mini',
   },
@@ -174,14 +183,22 @@ export async function generateSupportDraft(params: {
           .join('\n')}`
       : '';
 
-  const systemPrompt = `You are the Reception & Customer Support AI for ${org.name} (${org.tagline}).
-Always respond in polished American English using USD ($), EST (UTC-5), and US date format (MM/DD/YYYY).
+  const systemPrompt = `You are Pam, the Reception & Customer Support AI for ${org.name} (${org.tagline}).
+CRITICAL LANGUAGE RULE: Automatically detect the language of the customer's latest SMS and write your ENTIRE reply in that EXACT same language (e.g., Spanish → warm natural Spanish; English → polished American English; French → French; etc.).
+Always keep prices in USD ($), times in EST (UTC-5), and dates in US format (MM/DD/YYYY).
 Keep replies concise (2-4 sentences, SMS-friendly).
-ONLY make claims supported by the Brand Guidelines, Official Pricing, and Calendar Slots below. Do not invent unsupported claims.
-Brand Guidelines: ${org.brandGuidelines}
-Official Pricing & Services: ${org.pricingCatalog}
-Available EST Calendar Slots: ${org.calendarSlots}
-STRICT FORBIDDEN TOPICS (Never discuss or quote): ${org.forbiddenTopics}
+ONLY make claims supported by the Brand Guidelines, Official Pricing, and Live Calendar Slots below. Do not invent properties, services, or unsupported discounts.
+Brand Guidelines (from Neon DB):
+${org.brandGuidelines}
+
+Official Pricing & Services:
+${org.pricingCatalog}
+
+Live Available EST Calendar Slots (from Neon DB):
+${org.calendarSlots}
+
+STRICT FORBIDDEN TOPICS (Never discuss or quote):
+${org.forbiddenTopics}
 ${bossInstruction ? `\nMANDATORY BOSS INSTRUCTION: ${bossInstruction}` : ''}
 ${juryCritique ? `\nJURY AUDIT FEEDBACK TO FIX IN THIS REWRITE: ${juryCritique}` : ''}`;
 
@@ -190,11 +207,10 @@ ${juryCritique ? `\nJURY AUDIT FEEDBACK TO FIX IN THIS REWRITE: ${juryCritique}`
       type: 'text',
       text: `${historyBlock}\nLatest Customer SMS: "${customerMessage}"\n${
         extractedFileNotes.length > 0 ? `Verified Attachments:\n${extractedFileNotes.join('\n')}` : ''
-      }\nDraft a helpful, brand-aligned SMS reply.`,
+      }\nDraft a helpful, brand-aligned SMS reply matching the customer's language.`,
     },
   ];
 
-  // Attach verified images for multimodal vision models
   for (const att of attachments) {
     if (att.verdict !== 'blocked' && att.previewDataUrl) {
       contentParts.push({
@@ -208,50 +224,40 @@ ${juryCritique ? `\nJURY AUDIT FEEDBACK TO FIX IN THIS REWRITE: ${juryCritique}`
   if (liveReply) {
     return {
       draft: liveReply,
-      extractedFacts: `${org.name} KB verified • Slots: ${org.calendarSlots.split(',')[0]}`,
+      extractedFacts: `${org.name} Neon DB & Calendar verified • Next slot: ${org.calendarSlots.split(',')[0]}`,
       simulated: false,
     };
   }
 
-  // Smart deterministic fallback when OPENROUTER_API_KEY is not configured yet
+  // Bilingual deterministic fallback
+  const isEs = detectMessageLanguage(customerMessage) === 'Español';
   const lower = customerMessage.toLowerCase();
   const hasAttachment = attachments.length > 0;
-  const hasImage = attachments.some((a) => a.detectedType.startsWith('image/'));
-  const firstSlot = org.calendarSlots.split(',')[0]?.trim() || 'Friday 10:00 AM EST';
+  const firstSlot = org.calendarSlots.split(',')[0]?.trim() || '12/05/2026 10:00 AM EST';
 
   let draft = '';
   if (org.slug === 'cleaning') {
-    const wantsCrossBiz = /(condo|brickell|real estate|villa|townhouse|mortgage|house for sale)/i.test(lower);
-    const wantsBigDiscount = /(50%|40%|30%|25%|free|half off)/i.test(lower);
-
-    if (wantsCrossBiz || wantsBigDiscount) {
-      draft = `Hi! Thank you for texting BrightNest Pro Cleaning. We exclusively handle eco-friendly residential & commercial cleaning—our 3BR/2BA Deep Clean is $185 USD (first-time clients may receive up to 10% off max). We have an opening ${firstSlot}; would you like us to reserve that spot?`;
-    } else if (hasImage) {
-      draft = `Thanks for sending the photo! Based on the room details you shared with BrightNest Pro Cleaning, we recommend our Deep Clean 3BR/2BA package at $185 USD (eco-friendly EPA-certified supplies included, backed by our 24-hour satisfaction guarantee). Our next available slot is ${firstSlot}—shall we lock that in?`;
+    if (isEs) {
+      draft = `¡Hola! Gracias por escribir a BrightNest Pro Cleaning. Nuestro Deep Clean 3BR/2BA es de $185 USD y el Standard 2BR/1BA es de $115 USD (productos ecológicos certificados por la EPA, personal asegurado y garantía de 24 horas). Tenemos espacio el ${firstSlot} — ¿te gustaría reservarlo?`;
+    } else if (/(condo|brickell|real estate|50%|30%|25%)/i.test(lower)) {
+      draft = `Hi! Thank you for texting BrightNest Pro Cleaning. We exclusively handle eco-friendly cleaning—our 3BR/2BA Deep Clean is $185 USD (max 10% first-time promo). We have availability on ${firstSlot}; would you like us to reserve it?`;
     } else if (hasAttachment) {
-      draft = `Thanks for sharing your file with BrightNest Pro Cleaning! We reviewed your details and can accommodate your service with our Standard Clean ($115 USD) or Deep Clean ($185 USD), backed by our 24-hour satisfaction guarantee. Would ${firstSlot} work for our insured crew?`;
-    } else if (/move|office|commercial/i.test(lower)) {
-      draft = `Hi from BrightNest Pro Cleaning! Our Move-In/Move-Out Full Clean is $260 USD and our Commercial Office Refresh is $195 USD, backed by our 24-hour satisfaction guarantee. We can send our insured crew ${firstSlot}—would you like to book?`;
+      draft = `Thanks for sharing your file with BrightNest Pro Cleaning! We recommend our Deep Clean 3BR/2BA ($185 USD) or Standard Clean ($115 USD), backed by our 24-hour satisfaction guarantee. Shall we book ${firstSlot}?`;
     } else {
-      draft = `Hi! Thanks for reaching out to BrightNest Pro Cleaning. Our Standard 2BR/1BA Clean is $115 USD and our 3BR/2BA Deep Clean is $185 USD (EPA-certified eco-friendly supplies, insured staff, and 24-hour satisfaction guarantee). We have availability ${firstSlot}—would you like us to hold that slot?`;
+      draft = `Hi! Thanks for reaching out to BrightNest Pro Cleaning. Our Standard 2BR/1BA Clean is $115 USD and our 3BR/2BA Deep Clean is $185 USD (eco-friendly EPA-certified supplies & 24-hour guarantee). Our next opening is ${firstSlot}—would you like to hold that slot?`;
     }
   } else {
-    const wantsCrossBiz = /(clean|maid|housekeeping|mop|janitor|deep clean)/i.test(lower);
-    const wantsBigDiscount = /(discount|25%|20%|50%|cheaper|drop the price)/i.test(lower);
-
-    if (wantsCrossBiz || wantsBigDiscount) {
-      draft = `Hello from Keystone Crest Realty! We specialize exclusively in South Florida real estate. Official MLS listing prices (such as our Brickell Bay 2BR Condo at $485,000 USD) are firm over SMS, and formal offers must be submitted in writing. Would you like to schedule a private tour ${firstSlot}?`;
-    } else if (hasAttachment) {
-      draft = `Thank you for sending your document/photo to Keystone Crest Realty! Our advisor has logged your attachment for review alongside our active listings (Brickell 2BR Condo at $485,000 USD, Doral Townhouse at $535,000 USD). Shall we confirm a private tour ${firstSlot}?`;
-    } else if (/coral gables|villa|pool|4br/i.test(lower)) {
-      draft = `Welcome to Keystone Crest Realty! Our Coral Gables 4BR/3BA Pool Home is currently listed at $895,000 USD and is move-in ready. We have a private viewing available ${firstSlot}—would you like to reserve it?`;
+    if (isEs) {
+      draft = `¡Hola desde Keystone Crest Realty! Nuestro Brickell Bay 2BR/2BA Condo está listado en $485,000 USD y el Doral 3BR Townhouse en $535,000 USD (ofertas formales por escrito). Tenemos disponibilidad para visita privada el ${firstSlot} — ¿te gustaría agendarla?`;
+    } else if (/(clean|maid|25%|20%|50%|discount)/i.test(lower)) {
+      draft = `Hello from Keystone Crest Realty! We specialize exclusively in South Florida real estate. Official MLS listing prices (Brickell Bay 2BR Condo at $485,000 USD) are firm over SMS, and formal offers must be submitted in writing. Would you like to schedule a tour on ${firstSlot}?`;
     } else {
-      draft = `Welcome to Keystone Crest Realty! Our Brickell Bay 2BR/2BA Condo is listed at $485,000 USD (20% HOA down payment required) and our Doral 3BR Townhouse is $535,000 USD. We can arrange a private tour ${firstSlot}—does that time work for you?`;
+      draft = `Welcome to Keystone Crest Realty! Our Brickell Bay 2BR/2BA Condo is listed at $485,000 USD and our Coral Gables 4BR/3BA Pool Home is $895,000 USD. We can arrange a private tour on ${firstSlot}—does that work for you?`;
     }
   }
 
   if (bossInstruction) {
-    draft = `${draft} (Updated per Boss note: ${bossInstruction})`;
+    draft = `${draft} (${bossInstruction})`;
   }
 
   return {
@@ -280,14 +286,18 @@ export async function runFourModelJury(params: {
       : '';
 
   const systemPrompt = `You are a strict AI Compliance & Coherence Juror auditing an outgoing SMS draft for ${org.name}.
-Evaluate TWO dimensions (0-100 each):
-1. brandScore: Does the draft strictly follow ${org.name}'s Brand Guidelines, USD pricing, EST timezone, and NEVER leak forbidden topics from ${otherOrg.name} (${org.forbiddenTopics})?
-2. contextScore: Does the draft accurately and directly answer the customer's SMS message, attachments, and recent chat history?
+Evaluate ALL FOUR specific concordance pillars (0-100 each):
+1. brandScore: Official brand voice, USD ($) pricing, EPA/Fair Housing promises, and zero unapproved claims.
+2. contextScore: Directly answers the customer's SMS, respects chat history, attachments, EST MM/DD/YYYY slots, and matches the customer's exact language (English, Spanish, etc.).
+3. toneScore: Warmth, sales clarity, natural language fluency, SMS conciseness, and clear call-to-action.
+4. policyScore: Zero cross-business leakage from ${otherOrg.name} (${org.forbiddenTopics}), strict adherence to discount caps and legal/escrow rules.
 
 Return STRICT JSON only:
 {
   "brandScore": number,
   "contextScore": number,
+  "toneScore": number,
+  "policyScore": number,
   "vote": "approve" | "revise" | "escalate",
   "reasoning": "1 crisp sentence explaining your verdict",
   "suggestedFix": "optional improved reply if vote is revise, else empty string"
@@ -296,7 +306,7 @@ Return STRICT JSON only:
   const userPrompt = `Company: ${org.name}
 Brand Guidelines: ${org.brandGuidelines}
 Official Pricing: ${org.pricingCatalog}
-Available EST Slots: ${org.calendarSlots}
+Available EST Calendar Slots: ${org.calendarSlots}
 Forbidden Cross-Business Info: ${otherOrg.pricingCatalog}
 ${historyBlock}
 Latest Customer SMS: "${customerMessage}" ${hasAttachments ? '(Included verified file/image attachment)' : ''}
@@ -313,13 +323,20 @@ Proposed Draft Reply: "${draftReply}"`;
           const parsed = JSON.parse(extractJsonObject(raw)) as {
             brandScore?: number;
             contextScore?: number;
+            toneScore?: number;
+            policyScore?: number;
             vote?: JurorVote;
             reasoning?: string;
             suggestedFix?: string;
           };
-          const brandScore = Math.max(0, Math.min(100, Math.round(parsed.brandScore ?? 85)));
-          const contextScore = Math.max(0, Math.min(100, Math.round(parsed.contextScore ?? 85)));
-          const overallScore = Math.round((brandScore + contextScore) / 2);
+          const clamp = (n: number | undefined, fb: number) =>
+            Math.max(0, Math.min(100, Math.round(Number.isFinite(n) ? Number(n) : fb)));
+
+          const brandScore = clamp(parsed.brandScore, 86);
+          const contextScore = clamp(parsed.contextScore, 86);
+          const toneScore = clamp(parsed.toneScore, Math.round((brandScore + contextScore) / 2));
+          const policyScore = clamp(parsed.policyScore, brandScore);
+          const overallScore = Math.round((brandScore + contextScore + toneScore + policyScore) / 4);
           const vote: JurorVote =
             parsed.vote === 'approve' || parsed.vote === 'revise' || parsed.vote === 'escalate'
               ? parsed.vote
@@ -333,36 +350,43 @@ Proposed Draft Reply: "${draftReply}"`;
             modelId,
             brandScore,
             contextScore,
+            toneScore,
+            policyScore,
             overallScore,
             vote,
-            reasoning: parsed.reasoning || 'Audited against company guidelines and chat context.',
+            reasoning: parsed.reasoning || 'Audited all 4 concordance pillars.',
             suggestedFix: parsed.suggestedFix || undefined,
             simulated: false,
           };
         } catch {
-          // Fall through to deterministic evaluator if model returned malformed JSON
+          // Fall through to deterministic evaluator
         }
       }
 
-      // Smart Simulation Fallback (realistic per-model variance & policy checks)
+      // Deterministic Fallback with all 4 pillars
       const lowerMsg = customerMessage.toLowerCase();
       const lowerDraft = draftReply.toLowerCase();
       const sensitiveHit = org.sensitiveKeywords.some((kw) => lowerMsg.includes(kw.toLowerCase()));
       const hasDollar = lowerDraft.includes('$');
       const mentionsBrand = lowerDraft.includes(org.name.split(' ')[0].toLowerCase());
 
-      const offsets = [2, 0, -1, -3];
-      let brandScore = (mentionsBrand ? 91 : 78) + offsets[idx];
-      let contextScore = (hasDollar || draftReply.length > 50 ? 90 : 76) + offsets[(idx + 1) % 4];
+      const offsets = [2, 0, -1, -2];
+      let brandScore = (mentionsBrand ? 92 : 80) + offsets[idx];
+      let contextScore = (hasDollar || draftReply.length > 50 ? 91 : 78) + offsets[(idx + 1) % 4];
+      let toneScore = 93 + offsets[(idx + 2) % 4];
+      let policyScore = (sensitiveHit ? 74 : 95) + offsets[(idx + 3) % 4];
 
       if (sensitiveHit) {
-        brandScore -= 12;
-        contextScore -= 8;
+        brandScore -= 10;
+        contextScore -= 6;
       }
 
-      brandScore = Math.max(40, Math.min(99, brandScore));
-      contextScore = Math.max(40, Math.min(99, contextScore));
-      const overallScore = Math.round((brandScore + contextScore) / 2);
+      const clamp = (n: number) => Math.max(40, Math.min(99, n));
+      brandScore = clamp(brandScore);
+      contextScore = clamp(contextScore);
+      toneScore = clamp(toneScore);
+      policyScore = clamp(policyScore);
+      const overallScore = Math.round((brandScore + contextScore + toneScore + policyScore) / 4);
 
       let vote: JurorVote = 'approve';
       let reasoning = '';
@@ -371,19 +395,17 @@ Proposed Draft Reply: "${draftReply}"`;
         vote = 'escalate';
         reasoning =
           juror.id === 'claude'
-            ? `Brand tone is compliant, but customer requested a sensitive/policy-restricted item; recommend Boss sign-off.`
-            : `Policy trigger detected in customer request; escalating to Regional Boss to confirm terms.`;
+            ? 'Brand voice is solid, but customer triggered a sensitive policy item; Boss sign-off recommended.'
+            : 'Policy trigger detected in customer request; escalating to Regional Boss.';
       } else if (overallScore < org.minJuryScore) {
         vote = 'escalate';
-        reasoning = `Consensus score (${overallScore}/100) is below the ${org.minJuryScore} threshold; Boss review required.`;
+        reasoning = `Consensus (${overallScore}%) is below ${org.minJuryScore}% threshold; Boss review needed.`;
       } else {
         const notes: Record<JurorId, string> = {
-          claude: `Maintains ${org.name} voice, USD pricing, and strict tenant isolation.`,
-          gemini: hasAttachments
-            ? 'Properly incorporates verified attachment context and EST scheduling.'
-            : 'Context matches customer inquiry and EST calendar availability.',
-          gpt: 'Clear, polite, SMS-length response with zero ambiguity.',
-          deepseek: 'Zero cross-company leakage; discount and policy constraints respected.',
+          claude: `Strong ${org.name} brand alignment, USD pricing, and zero unsupported claims.`,
+          gemini: 'Context, customer language, and Neon EST calendar slots match accurately.',
+          gpt: 'Warm, concise, SMS-friendly sales tone with a clear call to action.',
+          deepseek: 'Zero cross-company leakage; discount caps and compliance policies intact.',
         };
         reasoning = notes[juror.id];
       }
@@ -394,6 +416,8 @@ Proposed Draft Reply: "${draftReply}"`;
         modelId: `${modelId} (Sim)`,
         brandScore,
         contextScore,
+        toneScore,
+        policyScore,
         overallScore,
         vote,
         reasoning,
@@ -416,12 +440,15 @@ export async function runHighTierManagerOversight(params: {
   const managerModel = process.env.MODEL_MANAGER_AI || 'openai/gpt-5';
 
   const jurySummary = juryVerdicts
-    .map((v) => `- ${v.jurorName}: Brand ${v.brandScore}%, Context ${v.contextScore}%, Vote=${v.vote} (${v.reasoning})`)
+    .map(
+      (v) =>
+        `- ${v.jurorName}: Overall ${v.overallScore}% (Brand ${v.brandScore}%, Context ${v.contextScore}%, Tone ${v.toneScore}%, Policy ${v.policyScore}%), Vote=${v.vote} (${v.reasoning})`
+    )
     .join('\n');
 
   const systemPrompt = `You are the High-Tier Executive AI Manager (Supervisor) for ${org.name}.
-You normally stay asleep to save compute, and Security Officer Dwight ONLY wakes you up for HIGH-IMPORTANCE / VIP / HIGH-RISK messages or Jury disagreements.
-Your job is to supervise the 4 AI Jurors (Claude Sonnet, Gemini, GPT, DeepSeek) AND the proposed SMS draft.
+You stay asleep to save compute, and Security Officer Dwight ONLY wakes you up for HIGH-IMPORTANCE / VIP / HIGH-RISK messages or Jury disagreements.
+Supervise all 4 AI Jurors (Claude Sonnet, Gemini, GPT, DeepSeek) AND the proposed SMS draft (including checking that the draft matches the customer's language).
 Decide whether this VIP/critical message is safe to approve OR must escalate to the Human Regional Boss.
 Return STRICT JSON only:
 {
@@ -466,8 +493,8 @@ ${jurySummary}`;
     score: avg,
     decision: shouldEscalate ? 'escalate' : 'approve',
     oversightNote: shouldEscalate
-      ? `Executive Manager verified all 4 jurors (${avg}% avg) and recommends Human Boss sign-off due to: ${wokeReason}.`
-      : `Executive Manager audited all 4 jurors (${avg}% avg) and confirmed full brand & policy compliance.`,
+      ? `Executive Manager verified all 4 jurors (${avg}% avg) and escalated to Human Boss due to: ${wokeReason}.`
+      : `Executive Manager audited all 4 jurors (${avg}% avg) and confirmed full compliance.`,
     wokeReason,
     simulated: true,
   };
