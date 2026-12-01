@@ -336,12 +336,34 @@ export async function processIncomingCustomerMessage(params: {
   if (avgOverall < org.minJuryScore) {
     reasons.push(`Jury consensus (${avgOverall}/100) is below minimum threshold (${org.minJuryScore}/100).`);
   }
+
+  // True 4-AI Jury Majority Consensus:
+  // Escalate if 2+ jurors object (no 3/4 majority), OR any juror flags a critical failure (< 65/100).
   const escalateVotes = verdicts.filter((v) => v.vote === 'escalate' || v.vote === 'revise');
-  if (escalateVotes.length > 0) {
-    reasons.push(`${escalateVotes.length}/4 AI Jurors requested review (${escalateVotes.map((v) => v.jurorId.toUpperCase()).join(', ')}).`);
+  const criticalVetoes = verdicts.filter((v) => v.overallScore < 65);
+  if (escalateVotes.length >= 2) {
+    reasons.push(
+      `No Jury majority: ${escalateVotes.length}/4 AI Jurors requested review (${escalateVotes
+        .map((v) => v.jurorId.toUpperCase())
+        .join(', ')}).`
+    );
+  } else if (criticalVetoes.length > 0) {
+    reasons.push(
+      `Critical policy veto (${criticalVetoes
+        .map((v) => `${v.jurorId.toUpperCase()} ${v.overallScore}%`)
+        .join(', ')}).`
+    );
   }
+
   const lowerMsg = params.messageText.toLowerCase();
-  const matchedKeywords = org.sensitiveKeywords.filter((kw) => lowerMsg.includes(kw.toLowerCase()));
+  const matchedKeywords = org.sensitiveKeywords.filter((kw) => {
+    const clean = kw.trim().toLowerCase();
+    if (!clean || clean === 'free' || clean === 'offer') return false;
+    const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return clean.includes('%')
+      ? lowerMsg.includes(clean)
+      : new RegExp(`\\b${escaped}\\b`, 'i').test(lowerMsg);
+  });
   if (matchedKeywords.length > 0) {
     reasons.push(`Sensitive keyword(s) triggered: ${matchedKeywords.join(', ')}.`);
   }

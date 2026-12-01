@@ -19,7 +19,7 @@ export const SEED_ORGANIZATIONS: Organization[] = [
       'Real estate listings, condos, mortgages, HOA down payments, home sales, or discounts greater than 10%.',
     approvalMode: 'baa',
     minJuryScore: 80,
-    sensitiveKeywords: ['discount', 'refund', 'damage', 'complaint', 'free', 'lawsuit', 'cancel', '50%', '30%', '25%'],
+    sensitiveKeywords: ['discount', 'refund', 'damage', 'complaint', 'lawsuit', 'cancel', '50%', '30%', '25%'],
     createdAt: new Date().toISOString(),
   },
   {
@@ -40,7 +40,7 @@ export const SEED_ORGANIZATIONS: Organization[] = [
       'House cleaning packages, maid services, janitorial pricing, or verbal price discounts over SMS.',
     approvalMode: 'auto_pilot',
     minJuryScore: 82,
-    sensitiveKeywords: ['discount', 'contract', 'escrow', 'earnest', 'deposit', 'complaint', 'commission', 'offer', 'legal', '20%', '25%'],
+    sensitiveKeywords: ['discount', 'contract', 'escrow', 'earnest', 'deposit', 'complaint', 'commission', 'legal', '20%', '25%'],
     createdAt: new Date().toISOString(),
   },
 ];
