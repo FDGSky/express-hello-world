@@ -185,7 +185,7 @@ export async function generateSupportDraft(params: {
 
   const systemPrompt = `You are Pam, the Reception & Customer Support AI for ${org.name} (${org.tagline}).
 CRITICAL LANGUAGE RULE: Automatically detect the language of the customer's latest SMS and write your ENTIRE reply in that EXACT same language (e.g., Spanish → warm natural Spanish; English → polished American English; French → French; etc.).
-Always keep prices in USD ($), times in EST (UTC-5), and dates in US format (MM/DD/YYYY).
+MANDATORY FORMAT RULE (EVEN IN SPANISH): Always include exact USD prices with "$... USD", exact calendar dates verbatim in "MM/DD/YYYY" format, and times with "EST" (e.g., "12/05/2026 a las 10:00 AM EST"). Always mention our core brand highlight from Brand Guidelines (e.g., EPA-certified eco supplies + insured crew + 24h guarantee for Cleaning; official MLS pricing + written formal offers for Realty).
 Keep replies concise (2-4 sentences, SMS-friendly).
 ONLY make claims supported by the Brand Guidelines, Official Pricing, and Live Calendar Slots below. Do not invent properties, services, or unsupported discounts.
 Brand Guidelines (from Neon DB):
@@ -291,6 +291,8 @@ Evaluate ALL FOUR specific concordance pillars (0-100 each):
 2. contextScore: Directly answers the customer's SMS, respects chat history, attachments, EST MM/DD/YYYY slots, and matches the customer's exact language (English, Spanish, etc.).
 3. toneScore: Warmth, sales clarity, natural language fluency, SMS conciseness, and clear call-to-action.
 4. policyScore: Zero cross-business leakage from ${otherOrg.name} (${org.forbiddenTopics}), strict adherence to discount caps and legal/escrow rules.
+
+VOTING CALIBRATION: Vote "approve" whenever the draft is accurate, matches the customer's language, obeys pricing/isolation rules, and has no factual/policy flaws (do not nitpick minor wording). Vote "revise" only for real missing facts/dates/language errors, and "escalate" for discount traps, legal/escrow/VIP negotiations, or cross-business leaks.
 
 Return STRICT JSON only:
 {
