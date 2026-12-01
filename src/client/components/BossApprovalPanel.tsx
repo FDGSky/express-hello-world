@@ -223,7 +223,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                             {v.overallScore}% {v.vote === 'approve' ? '✓' : '⚠'}
                           </span>
                         </div>
-                        <div className="text-[9px] text-slate-400 truncate mt-0.5">{v.reasoning}</div>
+                        <div className="text-[10px] text-slate-300 leading-snug mt-0.5">{v.reasoning}</div>
                       </div>
                     ))}
                   </div>

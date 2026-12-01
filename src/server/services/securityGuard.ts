@@ -12,6 +12,7 @@ const DANGEROUS_EXTENSIONS = new Set([
   '.exe', '.bat', '.cmd', '.com', '.scr', '.pif', '.vbs', '.vbe', '.js', '.jse',
   '.ps1', '.psm1', '.msi', '.msp', '.dll', '.sys', '.sh', '.bash', '.apk', '.dmg',
   '.pkg', '.jar', '.hta', '.iso', '.lnk', '.reg', '.docm', '.xlsm', '.pptm',
+  '.html', '.htm', '.xhtml', '.svg', '.php', '.py', '.rb', '.pl',
 ]);
 
 const SUSPICIOUS_TLDS = new Set([

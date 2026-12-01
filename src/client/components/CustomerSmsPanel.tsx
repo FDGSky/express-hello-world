@@ -54,7 +54,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
     });
   };
 
-  const applyPreset = (type: 'normal' | 'trap' | 'phishing' | 'spoof_file') => {
+  const applyPreset = (type: 'normal' | 'trap' | 'phishing' | 'spoof_file' | 'photo') => {
     if (type === 'normal') {
       setFiles([]);
       setInputText(
@@ -62,6 +62,36 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           ? 'Hi! How much is a 3BR/2BA Deep Clean and do you have an opening Friday at 10:00 AM EST?'
           : 'Hi! Is the Brickell Bay 2BR Condo still available at $485,000? Can I book a tour tomorrow at 4:00 PM EST?'
       );
+      return;
+    }
+
+    if (type === 'photo') {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = 120;
+      const g = c.getContext('2d');
+      if (g) {
+        g.fillStyle = '#e2e8f0';
+        g.fillRect(0, 0, 160, 120);
+        g.fillStyle = '#94a3b8';
+        g.fillRect(0, 82, 160, 38);
+        g.fillStyle = '#7c2d12';
+        g.fillRect(36, 56, 88, 36);
+        g.fillStyle = '#38bdf8';
+        g.fillRect(58, 18, 44, 28);
+      }
+      c.toBlob((blob) => {
+        if (!blob) return;
+        const imgFile = new File([blob], activeOrg.slug === 'cleaning' ? 'living_room.png' : 'property_front.png', {
+          type: 'image/png',
+        });
+        setFiles([imgFile]);
+        setInputText(
+          activeOrg.slug === 'cleaning'
+            ? 'Here is a photo of our living room! Which cleaning package do you recommend and how much is it?'
+            : 'Here is a photo of the property style we like—do you have anything similar in Brickell or Coral Gables?'
+        );
+      }, 'image/png');
       return;
     }
 
@@ -151,6 +181,13 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-sky-300 border border-slate-600 font-semibold flex items-center gap-1"
           >
             <Sparkles className="w-3 h-3" /> Normal SMS
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('photo')}
+            className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-emerald-300 border border-slate-600 font-semibold flex items-center gap-1"
+          >
+            <ImageIcon className="w-3 h-3" /> Safe Photo
           </button>
           <button
             type="button"

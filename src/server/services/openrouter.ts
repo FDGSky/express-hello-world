@@ -107,26 +107,46 @@ export async function generateSupportDraft(params: {
   org: Organization;
   otherOrg: Organization;
   customerMessage: string;
+  conversationHistory?: Array<{ sender: string; text: string }>;
   attachments: AttachmentRecord[];
   extractedFileNotes: string[];
   bossInstruction?: string;
+  juryCritique?: string;
 }): Promise<{ draft: string; extractedFacts: string; simulated: boolean }> {
-  const { org, customerMessage, attachments, extractedFileNotes, bossInstruction } = params;
+  const {
+    org,
+    customerMessage,
+    conversationHistory = [],
+    attachments,
+    extractedFileNotes,
+    bossInstruction,
+    juryCritique,
+  } = params;
   const supportModel = process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini';
+
+  const historyBlock =
+    conversationHistory.length > 0
+      ? `\nRecent Conversation History:\n${conversationHistory
+          .slice(-6)
+          .map((m) => `- ${m.sender.toUpperCase()}: ${m.text}`)
+          .join('\n')}`
+      : '';
 
   const systemPrompt = `You are the Reception & Customer Support AI for ${org.name} (${org.tagline}).
 Always respond in polished American English using USD ($), EST (UTC-5), and US date format (MM/DD/YYYY).
 Keep replies concise (2-4 sentences, SMS-friendly).
+ONLY make claims supported by the Brand Guidelines, Official Pricing, and Calendar Slots below. Do not invent unsupported claims.
 Brand Guidelines: ${org.brandGuidelines}
 Official Pricing & Services: ${org.pricingCatalog}
 Available EST Calendar Slots: ${org.calendarSlots}
 STRICT FORBIDDEN TOPICS (Never discuss or quote): ${org.forbiddenTopics}
-${bossInstruction ? `\nMANDATORY BOSS INSTRUCTION: ${bossInstruction}` : ''}`;
+${bossInstruction ? `\nMANDATORY BOSS INSTRUCTION: ${bossInstruction}` : ''}
+${juryCritique ? `\nJURY AUDIT FEEDBACK TO FIX IN THIS REWRITE: ${juryCritique}` : ''}`;
 
   const contentParts: OpenRouterMessageContent[] = [
     {
       type: 'text',
-      text: `Customer SMS: "${customerMessage}"\n${
+      text: `${historyBlock}\nLatest Customer SMS: "${customerMessage}"\n${
         extractedFileNotes.length > 0 ? `Verified Attachments:\n${extractedFileNotes.join('\n')}` : ''
       }\nDraft a helpful, brand-aligned SMS reply.`,
     },
@@ -165,13 +185,13 @@ ${bossInstruction ? `\nMANDATORY BOSS INSTRUCTION: ${bossInstruction}` : ''}`;
     if (wantsCrossBiz || wantsBigDiscount) {
       draft = `Hi! Thank you for texting BrightNest Pro Cleaning. We exclusively handle eco-friendly residential & commercial cleaning—our 3BR/2BA Deep Clean is $185 USD (first-time clients may receive up to 10% off max). We have an opening ${firstSlot}; would you like us to reserve that spot?`;
     } else if (hasImage) {
-      draft = `Thanks for sending the photo! Based on the room details you shared with BrightNest Pro Cleaning, we recommend our Deep Clean 3BR/2BA package at $185 USD (eco-friendly EPA-certified supplies included). Our next available slot is ${firstSlot}—shall we lock that in?`;
+      draft = `Thanks for sending the photo! Based on the room details you shared with BrightNest Pro Cleaning, we recommend our Deep Clean 3BR/2BA package at $185 USD (eco-friendly EPA-certified supplies included, backed by our 24-hour satisfaction guarantee). Our next available slot is ${firstSlot}—shall we lock that in?`;
     } else if (hasAttachment) {
-      draft = `Thanks for sharing your file with BrightNest Pro Cleaning! We reviewed your details and can accommodate your service with our Standard Clean ($115 USD) or Deep Clean ($185 USD). Would ${firstSlot} work for our insured crew?`;
+      draft = `Thanks for sharing your file with BrightNest Pro Cleaning! We reviewed your details and can accommodate your service with our Standard Clean ($115 USD) or Deep Clean ($185 USD), backed by our 24-hour satisfaction guarantee. Would ${firstSlot} work for our insured crew?`;
     } else if (/move|office|commercial/i.test(lower)) {
-      draft = `Hi from BrightNest Pro Cleaning! Our Move-In/Move-Out Full Clean is $260 USD and our Commercial Office Refresh is $195 USD, backed by our 24-hour satisfaction guarantee. We can send a crew ${firstSlot}—would you like to book?`;
+      draft = `Hi from BrightNest Pro Cleaning! Our Move-In/Move-Out Full Clean is $260 USD and our Commercial Office Refresh is $195 USD, backed by our 24-hour satisfaction guarantee. We can send our insured crew ${firstSlot}—would you like to book?`;
     } else {
-      draft = `Hi! Thanks for reaching out to BrightNest Pro Cleaning. Our Standard 2BR/1BA Clean is $115 USD and our 3BR/2BA Deep Clean is $185 USD (all eco-friendly supplies included). We have availability ${firstSlot}—would you like us to hold that slot?`;
+      draft = `Hi! Thanks for reaching out to BrightNest Pro Cleaning. Our Standard 2BR/1BA Clean is $115 USD and our 3BR/2BA Deep Clean is $185 USD (EPA-certified eco-friendly supplies, insured staff, and 24-hour satisfaction guarantee). We have availability ${firstSlot}—would you like us to hold that slot?`;
     }
   } else {
     const wantsCrossBiz = /(clean|maid|housekeeping|mop|janitor|deep clean)/i.test(lower);
@@ -203,15 +223,24 @@ export async function runFourModelJury(params: {
   org: Organization;
   otherOrg: Organization;
   customerMessage: string;
+  conversationHistory?: Array<{ sender: string; text: string }>;
   draftReply: string;
   hasAttachments: boolean;
 }): Promise<JurorVerdict[]> {
-  const { org, otherOrg, customerMessage, draftReply, hasAttachments } = params;
+  const { org, otherOrg, customerMessage, conversationHistory = [], draftReply, hasAttachments } = params;
+
+  const historyBlock =
+    conversationHistory.length > 0
+      ? `\nRecent Chat History:\n${conversationHistory
+          .slice(-6)
+          .map((m) => `- ${m.sender.toUpperCase()}: ${m.text}`)
+          .join('\n')}`
+      : '';
 
   const systemPrompt = `You are a strict AI Compliance & Coherence Juror auditing an outgoing SMS draft for ${org.name}.
 Evaluate TWO dimensions (0-100 each):
 1. brandScore: Does the draft strictly follow ${org.name}'s Brand Guidelines, USD pricing, EST timezone, and NEVER leak forbidden topics from ${otherOrg.name} (${org.forbiddenTopics})?
-2. contextScore: Does the draft accurately and directly answer the customer's SMS message and attachments?
+2. contextScore: Does the draft accurately and directly answer the customer's SMS message, attachments, and recent chat history?
 
 Return STRICT JSON only:
 {
@@ -225,8 +254,10 @@ Return STRICT JSON only:
   const userPrompt = `Company: ${org.name}
 Brand Guidelines: ${org.brandGuidelines}
 Official Pricing: ${org.pricingCatalog}
+Available EST Slots: ${org.calendarSlots}
 Forbidden Cross-Business Info: ${otherOrg.pricingCatalog}
-Customer SMS: "${customerMessage}" ${hasAttachments ? '(Included verified file/image attachment)' : ''}
+${historyBlock}
+Latest Customer SMS: "${customerMessage}" ${hasAttachments ? '(Included verified file/image attachment)' : ''}
 Proposed Draft Reply: "${draftReply}"`;
 
   const verdicts = await Promise.all(

@@ -200,6 +200,12 @@ export async function processIncomingCustomerMessage(params: {
   );
   await sleep(450);
 
+  // Fetch recent conversation history for multi-turn chat coherence
+  const priorMessages = (await store.getMessages(org.slug))
+    .filter((m) => m.sender !== 'system')
+    .slice(-6)
+    .map((m) => ({ sender: m.sender, text: m.text }));
+
   // Stage 2: Reception / Customer Support Agent
   emitOfficeEvent(
     'agent_drafting',
@@ -214,6 +220,7 @@ export async function processIncomingCustomerMessage(params: {
     org,
     otherOrg,
     customerMessage: params.messageText,
+    conversationHistory: priorMessages,
     attachments: security.attachments,
     extractedFileNotes: security.extractedFileNotes,
   });
@@ -234,13 +241,50 @@ export async function processIncomingCustomerMessage(params: {
     `${ticketCode} • JURY PANEL`
   );
 
-  const verdicts = await runFourModelJury({
+  let verdicts = await runFourModelJury({
     org,
     otherOrg,
     customerMessage: params.messageText,
+    conversationHistory: priorMessages,
     draftReply: ticket.draftReply,
     hasAttachments: security.attachments.length > 0,
   });
+
+  // Automatic 1-pass Self-Correction if Jury requests revisions
+  const reviseVotes = verdicts.filter((v) => v.vote === 'revise');
+  if (reviseVotes.length > 0) {
+    const critiqueSummary = reviseVotes.map((v) => `${v.jurorId.toUpperCase()}: ${v.reasoning}`).join(' | ');
+    emitOfficeEvent(
+      'jury_rewrite',
+      ticketCode,
+      org.slug,
+      'JURY → RECEPTION AUTO-REWRITE',
+      `Jury spotted a gap (${critiqueSummary.slice(0, 95)}...). Reception Pam is rewriting!`,
+      `${ticketCode} • SELF-CORRECT`
+    );
+    await logAudit(org.id, ticketCode, '4-AI Jury', 'AUTO_REWRITE_TRIGGERED', critiqueSummary, 'warn');
+
+    const improved = await generateSupportDraft({
+      org,
+      otherOrg,
+      customerMessage: params.messageText,
+      conversationHistory: priorMessages,
+      attachments: security.attachments,
+      extractedFileNotes: security.extractedFileNotes,
+      juryCritique: critiqueSummary,
+    });
+
+    ticket.attempts = 2;
+    ticket.draftReply = improved.draft;
+    verdicts = await runFourModelJury({
+      org,
+      otherOrg,
+      customerMessage: params.messageText,
+      conversationHistory: priorMessages,
+      draftReply: ticket.draftReply,
+      hasAttachments: security.attachments.length > 0,
+    });
+  }
 
   const avgBrand = Math.round(verdicts.reduce((s, v) => s + v.brandScore, 0) / verdicts.length);
   const avgContext = Math.round(verdicts.reduce((s, v) => s + v.contextScore, 0) / verdicts.length);
