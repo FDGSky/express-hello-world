@@ -144,10 +144,12 @@ export const RulesConfigModal: React.FC<RulesConfigModalProps> = ({
           <span className="font-bold text-slate-300">LIVE AI ROSTER (ENV):</span>
           <span className="text-slate-400">
             Support: <strong className="text-sky-300">{status.activeModels?.support || 'openai/gpt-4o-mini'}</strong> • Jury:{' '}
-            <strong className="text-amber-300">{status.activeModels?.claude || 'anthropic/claude-haiku-5.5'}</strong>,{' '}
+            <strong className="text-amber-300">{status.activeModels?.claude || 'anthropic/claude-sonnet-5.5'}</strong>,{' '}
             <strong className="text-sky-300">{status.activeModels?.gemini || 'google/gemini-3.8-flash'}</strong>,{' '}
             <strong className="text-emerald-300">{status.activeModels?.gpt || 'openai/gpt-4o-mini'}</strong>,{' '}
-            <strong className="text-purple-300">{status.activeModels?.deepseek || 'deepseek/deepseek-chat'}</strong>
+            <strong className="text-purple-300">{status.activeModels?.deepseek || 'deepseek/deepseek-chat'}</strong> •
+            Sleeping Manager:{' '}
+            <strong className="text-yellow-300">{status.activeModels?.manager || 'openai/gpt-5'}</strong>
           </span>
         </div>
 

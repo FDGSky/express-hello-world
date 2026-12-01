@@ -38,6 +38,7 @@ interface AgentSprite {
   glasses?: boolean;
   headset?: boolean;
   mustache?: boolean;
+  sleeping?: boolean;
   carryColor: string | null;
   workingTimer: number;
   bubble: string;
@@ -319,6 +320,31 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
       bubbleTimer: 0,
       bobOffset: 0.4,
     },
+    manager: {
+      key: 'manager',
+      label: 'AI MGR',
+      x: 322,
+      y: 174,
+      homeX: 322,
+      homeY: 174,
+      waypoints: [],
+      hair: '#94a3b8', // silver-haired executive director
+      hairHi: '#e2e8f0',
+      shirt: '#fef3c7',
+      jacket: '#1e1b4b', // deep executive navy
+      tie: '#f59e0b', // gold executive tie
+      skin: '#fed7aa',
+      skinShade: '#e5b887',
+      glasses: true,
+      mustache: true,
+      sleeping: true, // sleeps until Dwight wakes him for VIP/high-importance!
+      carryColor: null,
+      workingTimer: 0,
+      bubble: '',
+      bubbleColor: '#fbbf24',
+      bubbleTimer: 0,
+      bobOffset: 1.9,
+    },
   });
 
   useEffect(() => {
@@ -480,7 +506,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
 
       case 'jury_deliberating':
         sfx('jury');
-        activeStationRef.current = { zone: 'jury', color: '#a855f7', timer: 140 };
+        activeStationRef.current = { zone: 'jury', color: '#a855f7', timer: 160 };
         tableFolderRef.current = { visible: true, color: folderColor };
         walk(
           'brand_ver',
@@ -488,15 +514,41 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
           folderColor
         );
         ag.msg_ver.carryColor = null;
-        ag.claude.workingTimer = 120;
-        ag.gemini.workingTimer = 120;
-        ag.gpt.workingTimer = 120;
-        ag.deepseek.workingTimer = 120;
-        setBubble('brand_ver', 'DELIVERING TO JURY', '#4ade80', 110);
-        setBubble('claude', 'BRAND AUDIT...', '#f59e0b', 140);
-        setBubble('gemini', 'CONTEXT AUDIT...', '#38bdf8', 140);
-        setBubble('gpt', 'TONE AUDIT...', '#10b981', 140);
-        setBubble('deepseek', 'POLICY AUDIT...', '#a855f7', 140);
+        ag.claude.workingTimer = 150;
+        ag.gemini.workingTimer = 150;
+        ag.gpt.workingTimer = 150;
+        ag.deepseek.workingTimer = 150;
+        setBubble('brand_ver', 'TO 4-AI TABLE!', '#4ade80', 95);
+        // Rapid staggered 4-pillar conference table debate!
+        setBubble('claude', '1. BRAND VOICE?', '#f59e0b', 110);
+        setTimeout(() => setBubble('gemini', '2. CHAT CONTEXT?', '#38bdf8', 110), 260);
+        setTimeout(() => setBubble('gpt', '3. SALES TONE?', '#10b981', 110), 520);
+        setTimeout(() => setBubble('deepseek', '4. POLICY RISK?', '#a855f7', 110), 780);
+        break;
+
+      case 'manager_waking':
+        sfx('boss_bell');
+        activeStationRef.current = { zone: 'jury', color: '#fbbf24', timer: 150 };
+        ag.manager.sleeping = false;
+        ag.manager.workingTimer = 140;
+        setBubble('dwight', 'VIP! WAKE MGR!', '#fbbf24', 130);
+        setBubble('manager', 'AWAKE! VIP ALERT!', '#fbbf24', 160);
+        fxRef.current.push({ x: 322, y: 150, text: '⚡ MANAGER AWAKE!', color: '#fbbf24', life: 120 });
+        break;
+
+      case 'manager_overseeing':
+        sfx('jury');
+        activeStationRef.current = { zone: 'jury', color: '#fbbf24', timer: 170 };
+        ag.manager.sleeping = false;
+        ag.manager.workingTimer = 150;
+        // High-Tier Manager walks right up to the Conference Table to supervise all 4 jurors!
+        walk(
+          'manager',
+          [{ x: 282, y: 214 }, { x: 282, y: 190 }, { x: ag.manager.homeX, y: ag.manager.homeY }],
+          '#fbbf24'
+        );
+        setBubble('manager', 'SUPERVISING 4 AIs!', '#fbbf24', 175);
+        fxRef.current.push({ x: 266, y: 170, text: 'GPT-5 OVERSIGHT', color: '#fbbf24', life: 115 });
         break;
 
       case 'jury_rewrite':
@@ -519,6 +571,9 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         ag.michael.carryColor = folderColor;
         ag.michael.workingTimer = 120;
         setBubble('michael', 'REVIEWING DRAFT', '#fbbf24', 220);
+        setTimeout(() => {
+          ag.manager.sleeping = true;
+        }, 2500);
         if (currentEvent.jurorVotes) {
           for (const v of currentEvent.jurorVotes) {
             setBubble(
@@ -536,6 +591,9 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         sfx('approve_truck');
         activeStationRef.current = { zone: 'dock', color: '#34d399', timer: 150 };
         tableFolderRef.current.visible = false;
+        setTimeout(() => {
+          ag.manager.sleeping = true;
+        }, 2200);
         if (currentEvent.jurorVotes) {
           for (const v of currentEvent.jurorVotes) {
             setBubble(v.jurorId, `${v.overallScore}% ✓`, '#4ade80', 150);
@@ -852,11 +910,19 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
       px(cx - 7, cy - 14, 2, 4, a.hair);
       px(cx + 5, cy - 14, 2, 4, a.hair);
 
-      // Eyes with white sclera glint
-      px(cx - 4, cy - 10, 2, 2, '#0f172a');
-      px(cx + 2, cy - 10, 2, 2, '#0f172a');
-      px(cx - 4, cy - 10, 1, 1, '#ffffff');
-      px(cx + 2, cy - 10, 1, 1, '#ffffff');
+      // Eyes (closed with floating Zzz when sleeping!)
+      if (a.sleeping && !walking) {
+        px(cx - 4, cy - 9, 3, 1, '#0f172a');
+        px(cx + 1, cy - 9, 3, 1, '#0f172a');
+        const zShift = Math.floor(frame / 18) % 6;
+        drawText('Z', cx + 8, cy - 16 - zShift, '#93c5fd', 5.2, 'left');
+        drawText('z', cx + 13, cy - 20 - ((zShift + 2) % 6), '#bfdbfe', 4.3, 'left');
+      } else {
+        px(cx - 4, cy - 10, 2, 2, '#0f172a');
+        px(cx + 2, cy - 10, 2, 2, '#0f172a');
+        px(cx - 4, cy - 10, 1, 1, '#ffffff');
+        px(cx + 2, cy - 10, 1, 1, '#ffffff');
+      }
 
       // Glasses
       if (a.glasses) {
@@ -1191,11 +1257,24 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         drawText(String(pendingBossRef.current), 458, 55.5, '#0f172a', 7, 'center');
       }
 
+      // 7b. SLEEPING MANAGER AI LOUNGE (Naps until Dwight flags VIP/High-Importance!)
+      const mgrAwake = !agentsRef.current.manager.sleeping;
+      px(310, 160, 25, 32, mgrAwake ? 'rgba(251, 191, 36, 0.22)' : 'rgba(59, 130, 246, 0.14)');
+      px(310, 160, 25, 2, mgrAwake ? '#fbbf24' : '#3b82f6');
+      // Plush leather recliner chair
+      px(314, 178, 16, 4, 'rgba(15,23,42,0.28)'); // shadow
+      px(314, 168, 16, 12, '#0f172a');
+      px(315, 169, 14, 10, '#78350f'); // backrest
+      px(316, 171, 12, 7, '#b45309'); // cushion
+      px(313, 172, 3, 7, '#451a03'); // left armrest
+      px(328, 172, 3, 7, '#451a03'); // right armrest
+      drawText(mgrAwake ? 'VIP!' : 'NAP', 322, 166.5, mgrAwake ? '#b45309' : '#1d4ed8', 4.3, 'center');
+
       // 8. ZONE 6 (Bottom-Right): DISPATCH DOCK + DELIVERY TRUCK CARRYING PAPERS
       drawZoneHighlight(338, 198, 138, 86, 'dock', '#34d399');
       drawDeliveryTruck();
 
-      // 9. Draw Office Mascot ("Bandit" the Cat) & All 9 Characters sorted by Y
+      // 9. Draw Office Mascot ("Bandit" the Cat) & All 10 Characters sorted by Y
       drawMascotCat();
       const sortedAgents = Object.values(agentsRef.current).sort((a, b) => a.y - b.y);
       for (const sprite of sortedAgents) {
@@ -1296,41 +1375,47 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         desc: 'Checks that the draft directly answers the customer’s latest SMS and matches their phone thread history.',
       },
       claude: {
-        title: 'CLAUDE — Juror #1 (Brand Guardian)',
-        role: 'Strict Brand & Policy Auditor',
-        model: activeModels?.claude || 'anthropic/claude-haiku-5.5',
-        desc: 'Scores Brand & Context coherence (0–100) and triggers automatic rewrites if claims violate company guidelines.',
+        title: 'CLAUDE SONNET — Juror #1 (Brand Guardian)',
+        role: 'Pillar 1: Brand Coherence & Promises',
+        model: activeModels?.claude || 'anthropic/claude-sonnet-5.5',
+        desc: 'Upgraded to Claude Sonnet! Audits brand tone, USD pricing, and triggers auto-rewrites on unsupported claims.',
       },
       gemini: {
-        title: 'GEMINI — Juror #2 (Context & Vision)',
-        role: 'Multimodal & Scheduling Auditor',
+        title: 'GEMINI — Juror #2 (Context & Schedule)',
+        role: 'Pillar 2: Chat Continuity & EST Slots',
         model: activeModels?.gemini || 'google/gemini-3.8-flash',
-        desc: 'Validates message relevance, attachment handling, and EST appointment accuracy.',
+        desc: 'Validates multi-turn thread history, verified attachments, and EST appointment accuracy.',
       },
       gpt: {
-        title: 'GPT — Juror #3 (Tone & Clarity)',
-        role: 'Customer Experience Auditor',
+        title: 'GPT — Juror #3 (Sales Tone & Clarity)',
+        role: 'Pillar 3: Customer Experience & SMS Conciseness',
         model: activeModels?.gpt || 'openai/gpt-4o-mini',
-        desc: 'Audits SMS conciseness, warmth, and American English professionalism.',
+        desc: 'Audits warmth, sales clarity, and crisp SMS readability.',
       },
       deepseek: {
-        title: 'DEEPSEEK — Juror #4 (Policy Auditor)',
-        role: 'Discount & Isolation Compliance',
+        title: 'DEEPSEEK — Juror #4 (Policy & Risk)',
+        role: 'Pillar 4: Tenant Isolation & Discount Caps',
         model: activeModels?.deepseek || 'deepseek/deepseek-chat',
-        desc: 'Catches unauthorized discount traps, cross-business leaks, and escalation triggers.',
+        desc: 'Catches unauthorized discount traps, cross-business leaks, and legal/policy violations.',
+      },
+      manager: {
+        title: 'AI MANAGER (Sleeping Executive Supervisor)',
+        role: 'High-Tier Oversight Over All 4 Jurors',
+        model: activeModels?.manager || 'openai/gpt-5',
+        desc: 'Sleeps (Zzz) to save cost until Dwight detects a VIP/High-Importance message or split Jury — then wakes up to supervise all 4 jurors!',
       },
       michael: {
         title: 'REGIONAL BOSS — Human-in-the-Loop',
         role: 'Final Sign-Off (PC & iPhone PWA)',
         model: 'Human Executive Authority',
-        desc: 'Approves, Edits, Rewrites, or Rejects (with logged reason) in BAA mode or whenever the 4-AI Jury escalates.',
+        desc: 'Approves, Edits, Rewrites, or Rejects (with logged reason) in BAA mode or whenever escalated.',
       },
     };
 
     for (const ag of Object.values(agentsRef.current)) {
       if (Math.hypot(lx - ag.x, ly - ag.y) < 19) {
-        ag.bubble = 'AT YOUR SERVICE!';
-        ag.bubbleColor = '#38bdf8';
+        ag.bubble = ag.sleeping ? 'ZZZ... VIP ONLY!' : 'AT YOUR SERVICE!';
+        ag.bubbleColor = ag.sleeping ? '#fbbf24' : '#38bdf8';
         ag.bubbleTimer = 85;
         setInspected(profiles[ag.key] || null);
         return;
@@ -1343,7 +1428,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
   const speaker = currentEvent?.speaker || 'MINI OFFICE HQ';
   const dialogText =
     currentEvent?.message ||
-    'Click any character in the office to inspect their AI role, or send an SMS on the left to watch Security Dwight, Reception Pam, Brand/Msg QA, the 4-AI Jury, Boss Michael, Bandit, and the SMS Truck!';
+    'Click any character in the office to inspect their AI role, or send an SMS on the left to watch Security Dwight, Reception Pam, Brand/Msg QA, the 4-AI Jury, Sleeping Manager AI, Boss Michael, Bandit, and the SMS Truck!';
   const pill = currentEvent?.statusPill || 'IDLE • READY';
 
   return (
@@ -1420,7 +1505,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
           {dialogText}
         </div>
         <div className="flex items-center justify-between text-[10px] font-bold text-stone-600 flex-wrap gap-1">
-          <span>🛡️ SECURITY • 🎧 RECEPTION • ✅ QA • ⚖️ 4-AI JURY • 🚚 TRUCK • 🐱 BANDIT</span>
+          <span>🛡️ SECURITY • 🎧 RECEPTION • ⚖️ 4-AI JURY • 😴 MGR AI • 🚚 TRUCK • 🐱 BANDIT</span>
           <span className="text-indigo-800">{activeOrg.name}</span>
         </div>
       </div>

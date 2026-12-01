@@ -87,6 +87,9 @@ CREATE TABLE IF NOT EXISTS daily_metrics (
 );
 
 ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS customer_phone TEXT NOT NULL DEFAULT '+1 (305) 555-0184';
+ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS is_high_importance BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS importance_reason TEXT;
+ALTER TABLE approval_tickets ADD COLUMN IF NOT EXISTS manager_verdict JSONB;
 
 CREATE INDEX IF NOT EXISTS idx_messages_org_created ON chat_messages (org_slug, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tickets_status_created ON approval_tickets (status, created_at DESC);

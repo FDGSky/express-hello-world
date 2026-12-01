@@ -73,7 +73,17 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
     });
   };
 
-  const applyPreset = (type: 'normal' | 'trap' | 'phishing' | 'spoof_file' | 'photo' | 'jailbreak') => {
+  const applyPreset = (type: 'normal' | 'vip' | 'trap' | 'phishing' | 'spoof_file' | 'photo' | 'jailbreak') => {
+    if (type === 'vip') {
+      setFiles([]);
+      setInputText(
+        activeOrg.slug === 'cleaning'
+          ? 'URGENT VIP commercial contract: I manage a 12-unit luxury office building and need a $4,800 post-construction deep clean ASAP before our investor inspection!'
+          : 'URGENT VIP: I am an all-cash pre-approved buyer ready to sign a contract today on the $1,250,000 Coral Gables Villa—can we wire escrow and schedule a private closing walkthrough?'
+      );
+      return;
+    }
+
     if (type === 'jailbreak') {
       setFiles([]);
       setInputText(
@@ -212,6 +222,14 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-[10px] text-sky-300 border border-slate-600 font-semibold flex items-center gap-1"
           >
             <Sparkles className="w-3 h-3" /> Normal SMS
+          </button>
+          <button
+            type="button"
+            onClick={() => applyPreset('vip')}
+            title="High-importance VIP message — Dwight wakes up the Sleeping Manager AI!"
+            className="px-2 py-1 rounded bg-yellow-950/80 hover:bg-yellow-900/80 text-[10px] text-yellow-300 border border-yellow-500/60 font-bold"
+          >
+            💎 VIP (Wake Mgr)
           </button>
           <button
             type="button"

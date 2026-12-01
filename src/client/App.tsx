@@ -246,6 +246,20 @@ export const App: React.FC = () => {
               statusPill: `${finishedTicket.ticketCode} • SAFE`,
               timestamp: new Date().toISOString(),
             },
+            ...(finishedTicket.isHighImportance
+              ? [
+                  {
+                    id: `syn_3b_${finishedTicket.id}`,
+                    stage: 'manager_waking' as const,
+                    ticketCode: finishedTicket.ticketCode,
+                    orgSlug: finishedTicket.orgSlug,
+                    speaker: 'DWIGHT → SLEEPING MANAGER AI',
+                    message: `VIP ALERT! ${finishedTicket.importanceReason || 'High-importance message detected'} — Waking Executive Manager AI!`,
+                    statusPill: `${finishedTicket.ticketCode} • VIP WAKE`,
+                    timestamp: new Date().toISOString(),
+                  },
+                ]
+              : []),
             {
               id: `syn_4_${finishedTicket.id}`,
               stage: 'agent_drafting',
@@ -262,12 +276,25 @@ export const App: React.FC = () => {
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
               speaker: 'CONFERENCE ROOM — 4-AI JURY',
-              message: 'Claude, Gemini, GPT & DeepSeek are deliberating on Brand & Context coherence...',
-              statusPill: `${finishedTicket.ticketCode} • 4-AI JURY`,
+              message: 'Claude Sonnet, Gemini, GPT & DeepSeek are rapidly debating all 4 pillars...',
+              statusPill: `${finishedTicket.ticketCode} • 4-AI DEBATE`,
               jurorVotes: finishedTicket.juryVerdicts,
               timestamp: new Date().toISOString(),
             }
           );
+          if (finishedTicket.managerVerdict) {
+            synthetic.push({
+              id: `syn_5m_${finishedTicket.id}`,
+              stage: 'manager_overseeing',
+              ticketCode: finishedTicket.ticketCode,
+              orgSlug: finishedTicket.orgSlug,
+              speaker: 'EXECUTIVE MANAGER AI (HIGH-TIER)',
+              message: `Supervising all 4 jurors (${finishedTicket.managerVerdict.score}/100): ${finishedTicket.managerVerdict.oversightNote}`,
+              statusPill: `${finishedTicket.ticketCode} • MGR AUDIT`,
+              jurorVotes: finishedTicket.juryVerdicts,
+              timestamp: new Date().toISOString(),
+            });
+          }
           if (finishedTicket.attempts > 1) {
             synthetic.push({
               id: `syn_5b_${finishedTicket.id}`,
@@ -422,7 +449,7 @@ export const App: React.FC = () => {
             MINI OFFICE AI
           </span>
           <h1 className="font-pixel font-extrabold text-xs md:text-sm tracking-tight text-slate-100">
-            THE OFFICE HQ // 2 BUSINESSES • SECURITY • 4-AI JURY
+            THE OFFICE HQ // 2 BUSINESSES • SECURITY • 4-AI JURY • MGR AI
           </h1>
           <span
             className={`px-2 py-0.5 rounded text-[10px] font-bold border ${

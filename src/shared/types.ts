@@ -72,6 +72,15 @@ export interface JurorVerdict {
   simulated: boolean;
 }
 
+export interface ManagerVerdict {
+  modelId: string;
+  score: number;
+  decision: 'approve' | 'escalate';
+  oversightNote: string;
+  wokeReason: string;
+  simulated: boolean;
+}
+
 export interface ApprovalTicket {
   id: string;
   ticketCode: string;
@@ -85,10 +94,13 @@ export interface ApprovalTicket {
   attachments: AttachmentRecord[];
   securityScans: SecurityScanRecord[];
   securityVerdict: SecurityVerdict;
+  isHighImportance?: boolean;
+  importanceReason?: string | null;
   extractedFacts: string;
   draftReply: string;
   finalReply: string | null;
   juryVerdicts: JurorVerdict[];
+  managerVerdict?: ManagerVerdict | null;
   avgBrandScore: number;
   avgContextScore: number;
   avgOverallScore: number;
@@ -133,6 +145,8 @@ export type OfficeStage =
   | 'agent_drafting'
   | 'jury_deliberating'
   | 'jury_rewrite'
+  | 'manager_waking'
+  | 'manager_overseeing'
   | 'boss_pending'
   | 'auto_sent'
   | 'boss_approved'
@@ -164,6 +178,7 @@ export interface SystemStatus {
     gemini: string;
     gpt: string;
     deepseek: string;
+    manager: string;
   };
   timezone: 'America/New_York (EST UTC-5)';
   currency: 'USD';

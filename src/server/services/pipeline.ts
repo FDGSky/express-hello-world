@@ -7,8 +7,8 @@ import type {
 } from '../../shared/types.js';
 import { store } from '../db/store.js';
 import { sseHub } from './sse.js';
-import { runSecurityGuard, type UploadedFileInput } from './securityGuard.js';
-import { generateSupportDraft, runFourModelJury } from './openrouter.js';
+import { detectHighImportance, runSecurityGuard, type UploadedFileInput } from './securityGuard.js';
+import { generateSupportDraft, runFourModelJury, runHighTierManagerOversight } from './openrouter.js';
 import { notifyBossPendingTicket, sendTwilioSms } from './twilioOutbound.js';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -210,16 +210,37 @@ export async function processIncomingCustomerMessage(params: {
     return ticket;
   }
 
+  // Dwight High-Importance / VIP Priority Triage
+  const importance = detectHighImportance(params.messageText, org.slug, security.attachments.length);
+  ticket.isHighImportance = importance.isHighImportance;
+  ticket.importanceReason = importance.reason;
+
   emitOfficeEvent(
     'security_passed',
     ticketCode,
     org.slug,
     'SECURITY DESK (DWIGHT)',
-    security.overallVerdict === 'warning'
-      ? 'Scan finished with MEDIUM warning (suspicious domain/TLD). Flagging for Boss review and passing to Reception.'
-      : 'All files, magic bytes, and URLs cleared! Passing verified folder to Reception Desk.',
-    `${ticketCode} • SCAN ${security.overallVerdict.toUpperCase()}`
+    importance.isHighImportance
+      ? `HIGH IMPORTANCE (${importance.reason})! Waking the Sleeping Executive AI Manager to supervise the 4-AI Jury!`
+      : security.overallVerdict === 'warning'
+        ? 'Scan finished with MEDIUM warning (suspicious domain/TLD). Flagging for Boss review and passing to Reception.'
+        : 'All files, magic bytes, and URLs cleared! Passing verified folder to Reception Desk.',
+    `${ticketCode} • ${importance.isHighImportance ? 'VIP PRIORITY!' : 'SCAN ' + security.overallVerdict.toUpperCase()}`
   );
+
+  if (importance.isHighImportance) {
+    await sleep(350);
+    emitOfficeEvent(
+      'manager_waking',
+      ticketCode,
+      org.slug,
+      'SLEEPING MANAGER AI — WAKING UP!',
+      `Dwight rang the VIP alarm (${importance.reason})! High-Tier Manager AI is waking up to watch the 4-AI Conference Table...`,
+      `${ticketCode} • MANAGER AWAKE`
+    );
+    await logAudit(org.id, ticketCode, 'Security Guard', 'VIP_MANAGER_WOKE', importance.reason || 'High importance', 'warn');
+  }
+
   await logAudit(
     org.id,
     ticketCode,
@@ -261,14 +282,14 @@ export async function processIncomingCustomerMessage(params: {
   await logAudit(org.id, ticketCode, 'Reception Agent', 'DRAFT_CREATED', ticket.draftReply.slice(0, 160), 'info');
   await sleep(450);
 
-  // Stage 3: 4-Model AI Jury in Conference Room
+  // Stage 3: 4-Model AI Jury Rapid 4-Pillar Debate in Conference Room
   emitOfficeEvent(
     'jury_deliberating',
     ticketCode,
     org.slug,
-    'CONFERENCE ROOM — 4-AI JURY',
-    'Claude, Gemini, GPT & DeepSeek are deliberating on Brand Coherence and Message Context...',
-    `${ticketCode} • JURY PANEL`
+    'CONFERENCE ROOM — 4-AI RAPID DEBATE',
+    'Claude Sonnet (Brand), Gemini (Context), GPT (Tone) & DeepSeek (Policy) are rapidly debating all 4 pillars!',
+    `${ticketCode} • 4-PILLAR DEBATE`
   );
 
   let verdicts = await runFourModelJury({
@@ -325,6 +346,48 @@ export async function processIncomingCustomerMessage(params: {
   ticket.avgContextScore = avgContext;
   ticket.avgOverallScore = avgOverall;
 
+  // Stage 3B: High-Tier Executive Manager AI Oversight (only wakes for High-Importance or split Jury!)
+  const escalateVotes = verdicts.filter((v) => v.vote === 'escalate' || v.vote === 'revise');
+  const criticalVetoes = verdicts.filter((v) => v.overallScore < 65);
+  const shouldWakeManager = ticket.isHighImportance || escalateVotes.length >= 2 || criticalVetoes.length > 0;
+
+  if (shouldWakeManager) {
+    const wokeReason =
+      ticket.importanceReason ||
+      (criticalVetoes.length > 0
+        ? `Critical score veto (${criticalVetoes.map((v) => v.jurorId.toUpperCase()).join(', ')})`
+        : `Split 4-AI Jury (${escalateVotes.length}/4 objected)`);
+
+    emitOfficeEvent(
+      'manager_overseeing',
+      ticketCode,
+      org.slug,
+      'EXECUTIVE MANAGER AI — SUPERVISING 4 JURORS',
+      `High-Tier AI Manager walked to the Conference Table to audit Claude Sonnet, Gemini, GPT & DeepSeek (${wokeReason})...`,
+      `${ticketCode} • MANAGER AUDIT`,
+      verdicts
+    );
+
+    const managerVerdict = await runHighTierManagerOversight({
+      org,
+      customerMessage: params.messageText,
+      draftReply: ticket.draftReply,
+      juryVerdicts: verdicts,
+      wokeReason,
+    });
+    ticket.managerVerdict = managerVerdict;
+    await store.upsertTicket(ticket);
+    await logAudit(
+      org.id,
+      ticketCode,
+      `Manager AI (${managerVerdict.modelId})`,
+      'EXECUTIVE_OVERSIGHT',
+      `${managerVerdict.decision.toUpperCase()} (${managerVerdict.score}/100): ${managerVerdict.oversightNote}`,
+      managerVerdict.decision === 'escalate' ? 'warn' : 'success'
+    );
+    await sleep(450);
+  }
+
   // Determine Escalation Reasons
   const reasons: string[] = [];
   if (org.approvalMode === 'baa') {
@@ -339,8 +402,6 @@ export async function processIncomingCustomerMessage(params: {
 
   // True 4-AI Jury Majority Consensus:
   // Escalate if 2+ jurors object (no 3/4 majority), OR any juror flags a critical failure (< 65/100).
-  const escalateVotes = verdicts.filter((v) => v.vote === 'escalate' || v.vote === 'revise');
-  const criticalVetoes = verdicts.filter((v) => v.overallScore < 65);
   if (escalateVotes.length >= 2) {
     reasons.push(
       `No Jury majority: ${escalateVotes.length}/4 AI Jurors requested review (${escalateVotes
@@ -353,6 +414,10 @@ export async function processIncomingCustomerMessage(params: {
         .map((v) => `${v.jurorId.toUpperCase()} ${v.overallScore}%`)
         .join(', ')}).`
     );
+  }
+
+  if (ticket.managerVerdict?.decision === 'escalate') {
+    reasons.push(`Executive Manager AI (${ticket.managerVerdict.modelId}) recommended Human Boss sign-off.`);
   }
 
   const lowerMsg = params.messageText.toLowerCase();

@@ -4,6 +4,7 @@ import type {
   JurorId,
   JurorVerdict,
   JurorVote,
+  ManagerVerdict,
   Organization,
 } from '../../shared/types.js';
 
@@ -18,10 +19,11 @@ let cachedDailyCalls = 0;
 export function getActiveModels() {
   return {
     support: process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini',
-    claude: process.env.MODEL_JURY_CLAUDE || 'anthropic/claude-haiku-5.5',
+    claude: process.env.MODEL_JURY_CLAUDE || 'anthropic/claude-sonnet-5.5',
     gemini: process.env.MODEL_JURY_GEMINI || 'google/gemini-3.8-flash',
     gpt: process.env.MODEL_JURY_GPT || 'openai/gpt-4o-mini',
     deepseek: process.env.MODEL_JURY_DEEPSEEK || 'deepseek/deepseek-chat',
+    manager: process.env.MODEL_MANAGER_AI || 'openai/gpt-5',
   };
 }
 
@@ -36,11 +38,41 @@ export async function getAiUsageStats() {
   };
 }
 
-const JUROR_CONFIGS: Array<{ id: JurorId; name: string; envKey: string; defaultModel: string }> = [
-  { id: 'claude', name: 'Claude (Brand Guardian)', envKey: 'MODEL_JURY_CLAUDE', defaultModel: 'anthropic/claude-haiku-5.5' },
-  { id: 'gemini', name: 'Gemini (Context & Vision)', envKey: 'MODEL_JURY_GEMINI', defaultModel: 'google/gemini-3.8-flash' },
-  { id: 'gpt', name: 'GPT (Tone & Clarity)', envKey: 'MODEL_JURY_GPT', defaultModel: 'openai/gpt-4o-mini' },
-  { id: 'deepseek', name: 'DeepSeek (Policy Auditor)', envKey: 'MODEL_JURY_DEEPSEEK', defaultModel: 'deepseek/deepseek-chat' },
+const JUROR_CONFIGS: Array<{
+  id: JurorId;
+  name: string;
+  pillar: string;
+  envKey: string;
+  defaultModel: string;
+}> = [
+  {
+    id: 'claude',
+    name: 'Claude Sonnet (Brand Guardian)',
+    pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand tone, USD pricing, EPA/Fair Housing promises, and zero unapproved claims.',
+    envKey: 'MODEL_JURY_CLAUDE',
+    defaultModel: 'anthropic/claude-sonnet-5.5',
+  },
+  {
+    id: 'gemini',
+    name: 'Gemini (Context & Schedule)',
+    pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, and EST calendar slots.',
+    envKey: 'MODEL_JURY_GEMINI',
+    defaultModel: 'google/gemini-3.8-flash',
+  },
+  {
+    id: 'gpt',
+    name: 'GPT (Sales Tone & Clarity)',
+    pillar: 'PILLAR 3 — CUSTOMER EXPERIENCE & CLARITY: Strictly verify SMS conciseness, warmth, clear next step, and zero ambiguity.',
+    envKey: 'MODEL_JURY_GPT',
+    defaultModel: 'openai/gpt-4o-mini',
+  },
+  {
+    id: 'deepseek',
+    name: 'DeepSeek (Policy & Risk Auditor)',
+    pillar: 'PILLAR 4 — ISOLATION & RISK COMPLIANCE: Strictly verify zero cross-business leaks, discount caps, and legal/policy traps.',
+    envKey: 'MODEL_JURY_DEEPSEEK',
+    defaultModel: 'deepseek/deepseek-chat',
+  },
 ];
 
 function extractJsonObject(raw: string): string {
@@ -65,7 +97,9 @@ async function callOpenRouter(
     return null;
   }
 
-  const send = async (withJsonFormat: boolean): Promise<Response> => {
+  const isReasoningModel = /^openai\/(gpt-5|o1|o3|o4)/i.test(model);
+
+  const send = async (withJsonFormat: boolean, includeTemp: boolean): Promise<Response> => {
     cachedDailyCalls = await store.incrementDailyAiCalls(1);
     return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
@@ -77,21 +111,22 @@ async function callOpenRouter(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.2,
+        ...(includeTemp && !isReasoningModel ? { temperature: 0.2 } : {}),
+        ...(isReasoningModel ? { reasoning: { effort: 'low' } } : {}),
         ...(withJsonFormat ? { response_format: { type: 'json_object' } } : {}),
         messages: [
           { role: 'system', content: systemPrompt },
           { role: 'user', content: userContent },
         ],
       }),
-      signal: AbortSignal.timeout(22000),
+      signal: AbortSignal.timeout(28000),
     });
   };
 
   try {
-    let res = await send(jsonMode);
-    if (!res.ok && jsonMode && res.status === 400) {
-      res = await send(false);
+    let res = await send(jsonMode, true);
+    if (!res.ok && res.status === 400) {
+      res = await send(false, false);
     }
 
     if (!res.ok) {
@@ -270,7 +305,8 @@ Proposed Draft Reply: "${draftReply}"`;
   const verdicts = await Promise.all(
     JUROR_CONFIGS.map(async (juror, idx): Promise<JurorVerdict> => {
       const modelId = process.env[juror.envKey] || juror.defaultModel;
-      const raw = await callOpenRouter(modelId, systemPrompt, userPrompt, true);
+      const jurorSystem = `${systemPrompt}\n\nYOUR DEDICATED TABLE ROLE:\n${juror.pillar}`;
+      const raw = await callOpenRouter(modelId, jurorSystem, userPrompt, true);
 
       if (raw) {
         try {
@@ -315,7 +351,6 @@ Proposed Draft Reply: "${draftReply}"`;
       const hasDollar = lowerDraft.includes('$');
       const mentionsBrand = lowerDraft.includes(org.name.split(' ')[0].toLowerCase());
 
-      // Slight deterministic variance per juror so the 4 models feel genuinely distinct
       const offsets = [2, 0, -1, -3];
       let brandScore = (mentionsBrand ? 91 : 78) + offsets[idx];
       let contextScore = (hasDollar || draftReply.length > 50 ? 90 : 76) + offsets[(idx + 1) % 4];
@@ -368,4 +403,72 @@ Proposed Draft Reply: "${draftReply}"`;
   );
 
   return verdicts;
+}
+
+export async function runHighTierManagerOversight(params: {
+  org: Organization;
+  customerMessage: string;
+  draftReply: string;
+  juryVerdicts: JurorVerdict[];
+  wokeReason: string;
+}): Promise<ManagerVerdict> {
+  const { org, customerMessage, draftReply, juryVerdicts, wokeReason } = params;
+  const managerModel = process.env.MODEL_MANAGER_AI || 'openai/gpt-5';
+
+  const jurySummary = juryVerdicts
+    .map((v) => `- ${v.jurorName}: Brand ${v.brandScore}%, Context ${v.contextScore}%, Vote=${v.vote} (${v.reasoning})`)
+    .join('\n');
+
+  const systemPrompt = `You are the High-Tier Executive AI Manager (Supervisor) for ${org.name}.
+You normally stay asleep to save compute, and Security Officer Dwight ONLY wakes you up for HIGH-IMPORTANCE / VIP / HIGH-RISK messages or Jury disagreements.
+Your job is to supervise the 4 AI Jurors (Claude Sonnet, Gemini, GPT, DeepSeek) AND the proposed SMS draft.
+Decide whether this VIP/critical message is safe to approve OR must escalate to the Human Regional Boss.
+Return STRICT JSON only:
+{
+  "score": number (0-100),
+  "decision": "approve" | "escalate",
+  "oversightNote": "1 sharp executive sentence evaluating both the 4 jurors and the draft"
+}`;
+
+  const userPrompt = `Wake Trigger: ${wokeReason}
+Company: ${org.name} (${org.approvalMode.toUpperCase()})
+Customer SMS: "${customerMessage}"
+Proposed Draft: "${draftReply}"
+4-AI Jury Debate Results:
+${jurySummary}`;
+
+  const raw = await callOpenRouter(managerModel, systemPrompt, userPrompt, true);
+  if (raw) {
+    try {
+      const parsed = JSON.parse(extractJsonObject(raw)) as {
+        score?: number;
+        decision?: 'approve' | 'escalate';
+        oversightNote?: string;
+      };
+      return {
+        modelId: managerModel,
+        score: Math.max(0, Math.min(100, Math.round(parsed.score ?? 90))),
+        decision: parsed.decision === 'escalate' ? 'escalate' : 'approve',
+        oversightNote:
+          parsed.oversightNote || 'Executive oversight complete: audited all 4 jurors and verified draft alignment.',
+        wokeReason,
+        simulated: false,
+      };
+    } catch {
+      // fall through
+    }
+  }
+
+  const avg = Math.round(juryVerdicts.reduce((s, v) => s + v.overallScore, 0) / Math.max(1, juryVerdicts.length));
+  const shouldEscalate = /risk|complaint|negotiation|vip/i.test(wokeReason) || avg < org.minJuryScore;
+  return {
+    modelId: `${managerModel} (Sim)`,
+    score: avg,
+    decision: shouldEscalate ? 'escalate' : 'approve',
+    oversightNote: shouldEscalate
+      ? `Executive Manager verified all 4 jurors (${avg}% avg) and recommends Human Boss sign-off due to: ${wokeReason}.`
+      : `Executive Manager audited all 4 jurors (${avg}% avg) and confirmed full brand & policy compliance.`,
+    wokeReason,
+    simulated: true,
+  };
 }

@@ -188,6 +188,14 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-200">
                       {t.orgSlug === 'cleaning' ? '🧹' : '🏢'} {t.orgName}
                     </span>
+                    {t.isHighImportance && (
+                      <span
+                        title={t.importanceReason || 'High-Importance VIP message'}
+                        className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-[10px] font-extrabold text-amber-300"
+                      >
+                        💎 VIP
+                      </span>
+                    )}
                   </div>
                   <div className="text-[10px] text-slate-400 mt-0.5">
                     {t.customerName} • {formatEstDateTime(t.createdAt)}
@@ -304,6 +312,42 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         <div className="text-[10px] text-slate-300 leading-snug mt-0.5">{v.reasoning}</div>
                       </div>
                     ))}
+                  </div>
+                </div>
+              )}
+
+              {/* High-Tier Sleeping Manager AI Oversight Verdict */}
+              {t.managerVerdict && (
+                <div className="rounded-lg bg-amber-950/40 border border-amber-400/60 p-2 space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-1 font-extrabold">
+                    <span className="text-amber-300 flex items-center gap-1">
+                      ⚡ HIGH-PRIORITY • MANAGER AI OVERSIGHT
+                      <span
+                        className={`text-[8px] px-1 rounded ${
+                          t.managerVerdict.simulated
+                            ? 'bg-amber-500/20 text-amber-200'
+                            : 'bg-emerald-500/25 text-emerald-300'
+                        }`}
+                      >
+                        {t.managerVerdict.simulated ? 'SIM' : 'LIVE'}
+                      </span>
+                    </span>
+                    <span
+                      className={
+                        t.managerVerdict.decision === 'approve'
+                          ? 'text-emerald-300'
+                          : 'text-amber-300'
+                      }
+                    >
+                      {t.managerVerdict.score}% • {t.managerVerdict.decision.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="text-[9px] text-amber-200/80 flex items-center justify-between gap-1">
+                    <span className="truncate font-mono">{t.managerVerdict.modelId}</span>
+                    <span className="truncate text-amber-300/90">{t.managerVerdict.wokeReason}</span>
+                  </div>
+                  <div className="text-[10px] text-amber-100 leading-snug">
+                    {t.managerVerdict.oversightNote}
                   </div>
                 </div>
               )}

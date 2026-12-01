@@ -39,6 +39,27 @@ export interface SecurityGuardOutput {
   extractedFileNotes: string[];
 }
 
+export function detectHighImportance(
+  messageText: string,
+  orgSlug: 'real_estate' | 'cleaning',
+  attachmentCount: number
+): { isHighImportance: boolean; reason: string | null } {
+  const lower = messageText.toLowerCase();
+  if (/(lawsuit|attorney|lawyer|sue|refund|damage|broken|complaint|furious|terrible)/i.test(lower)) {
+    return { isHighImportance: true, reason: 'Legal/Complaint Risk detected by Dwight' };
+  }
+  if (/(cash buyer|pre-approved|preapproved|closing|escrow|earnest|contract|wire|all cash|ready to buy|million|\$[4-9]\d{2},?\d{3})/i.test(lower)) {
+    return { isHighImportance: true, reason: 'VIP High-Value Transaction detected by Dwight' };
+  }
+  if (/(discount|\b[2-9]\d%|half off|drop the price|commercial|corporate|whole building|urgent|asap|emergency|vip)/i.test(lower)) {
+    return { isHighImportance: true, reason: 'Urgent / High-Stakes Negotiation detected by Dwight' };
+  }
+  if (orgSlug === 'real_estate' && /(coral gables|villa|895|brickell|penthouse)/i.test(lower) && attachmentCount > 0) {
+    return { isHighImportance: true, reason: 'VIP Real Estate Attachment detected by Dwight' };
+  }
+  return { isHighImportance: false, reason: null };
+}
+
 function detectMagicType(buf: Buffer): { type: string; isExecutable: boolean; isImage: boolean; isPdf: boolean } {
   if (buf.length >= 4) {
     // Windows PE executable (MZ)
