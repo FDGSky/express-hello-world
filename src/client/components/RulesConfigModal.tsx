@@ -140,6 +140,17 @@ export const RulesConfigModal: React.FC<RulesConfigModalProps> = ({
           </div>
         </div>
 
+        <div className="rounded-lg bg-[#0c111b] border border-slate-700/80 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[10px]">
+          <span className="font-bold text-slate-300">ACTIVE AI ROSTER:</span>
+          <span className="text-slate-400">
+            Support: <strong className="text-sky-300">gpt-4o-mini</strong> • Jury:{' '}
+            <strong className="text-amber-300">claude-haiku-5.5</strong>,{' '}
+            <strong className="text-sky-300">gemini-3.8-flash</strong>,{' '}
+            <strong className="text-emerald-300">gpt-4o-mini</strong>,{' '}
+            <strong className="text-purple-300">deepseek-chat</strong>
+          </span>
+        </div>
+
         {/* Business Tabs */}
         <div className="flex gap-2">
           <button

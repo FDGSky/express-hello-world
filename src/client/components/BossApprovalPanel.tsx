@@ -250,15 +250,27 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     {t.juryVerdicts.map((v) => (
                       <div
                         key={v.jurorId}
-                        title={v.reasoning}
+                        title={`${v.modelId} — ${v.reasoning}`}
                         className="rounded bg-[#0b111c] border border-slate-700/80 px-2 py-1 text-[10px]"
                       >
-                        <div className="flex items-center justify-between font-bold">
-                          <span className="uppercase text-slate-200">{v.jurorId}</span>
+                        <div className="flex items-center justify-between font-bold gap-1">
+                          <span className="uppercase text-slate-200 flex items-center gap-1">
+                            {v.jurorId}
+                            <span
+                              className={`text-[8px] px-1 rounded ${
+                                v.simulated
+                                  ? 'bg-amber-500/20 text-amber-300'
+                                  : 'bg-emerald-500/20 text-emerald-300'
+                              }`}
+                            >
+                              {v.simulated ? 'SIM' : 'LIVE'}
+                            </span>
+                          </span>
                           <span className={v.vote === 'approve' ? 'text-emerald-400' : 'text-amber-400'}>
                             {v.overallScore}% {v.vote === 'approve' ? '✓' : '⚠'}
                           </span>
                         </div>
+                        <div className="text-[9px] text-slate-500 truncate">{v.modelId}</div>
                         <div className="text-[10px] text-slate-300 leading-snug mt-0.5">{v.reasoning}</div>
                       </div>
                     ))}

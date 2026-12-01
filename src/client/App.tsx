@@ -177,10 +177,17 @@ export const App: React.FC = () => {
         }
       }
 
-      // Guarantee full visual choreography even if SSE was buffered
+      // Guarantee full visual choreography even if SSE was partially or fully buffered
       setEventQueue((prev) => {
-        const alreadyHas = prev.some((e) => e.ticketCode === finishedTicket.ticketCode);
-        if (alreadyHas) return prev;
+        const hasTerminal = prev.some(
+          (e) =>
+            e.ticketCode === finishedTicket.ticketCode &&
+            (e.stage === 'boss_pending' || e.stage === 'auto_sent' || e.stage === 'security_blocked')
+        );
+        if (hasTerminal) return prev;
+        const existingStages = new Set(
+          prev.filter((e) => e.ticketCode === finishedTicket.ticketCode).map((e) => e.stage)
+        );
         const synthetic: OfficeEvent[] = [
           {
             id: `syn_1_${finishedTicket.id}`,
@@ -278,7 +285,8 @@ export const App: React.FC = () => {
             timestamp: new Date().toISOString(),
           });
         }
-        return [...prev.slice(-16), ...synthetic];
+        const missing = synthetic.filter((s) => !existingStages.has(s.stage));
+        return [...prev.slice(-16), ...missing];
       });
     } catch (err) {
       setErrorBanner((err as Error).message);

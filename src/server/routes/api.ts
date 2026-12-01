@@ -137,8 +137,12 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
       channel: 'sms_sim',
       files: uploadedFiles,
       existingTicket: ticket,
-    }).catch((err) => {
+    }).catch(async (err) => {
       console.error('[Pipeline Async Error]:', err);
+      ticket.status = 'rejected';
+      ticket.bossNote = `System error: ${(err as Error).message}`;
+      ticket.resolvedAt = new Date().toISOString();
+      await store.upsertTicket(ticket).catch(() => {});
     });
 
     res.status(202).json({ ticket });
