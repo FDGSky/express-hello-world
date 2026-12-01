@@ -237,12 +237,17 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     {t.finalReply ? 'SENT REPLY:' : 'PROPOSED AI DRAFT:'}
                   </div>
                   {isEditing ? (
-                    <textarea
-                      rows={4}
-                      value={editDraft}
-                      onChange={(e) => setEditDraft(e.target.value)}
-                      className="w-full rounded bg-[#080e19] border border-sky-500 p-2 text-xs text-white focus:outline-none"
-                    />
+                    <div className="space-y-1">
+                      <textarea
+                        rows={4}
+                        value={editDraft}
+                        onChange={(e) => setEditDraft(e.target.value)}
+                        className="w-full rounded bg-[#080e19] border border-sky-500 p-2 text-xs text-white focus:outline-none"
+                      />
+                      <div className="text-[10px] text-slate-400 text-right">
+                        {editDraft.length} chars • {Math.max(1, Math.ceil(editDraft.length / 160))} SMS segment(s)
+                      </div>
+                    </div>
                   ) : (
                     <div className="text-slate-100 leading-snug whitespace-pre-wrap">
                       {t.finalReply || t.draftReply}

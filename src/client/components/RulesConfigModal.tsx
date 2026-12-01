@@ -4,6 +4,7 @@ import type { ApprovalMode, Organization, SystemStatus } from '../../shared/type
 
 interface RulesConfigModalProps {
   organizations: Organization[];
+  initialSlug?: 'cleaning' | 'real_estate';
   status: SystemStatus;
   onClose: () => void;
   onSaveOrg: (
@@ -23,11 +24,12 @@ interface RulesConfigModalProps {
 
 export const RulesConfigModal: React.FC<RulesConfigModalProps> = ({
   organizations,
+  initialSlug = 'cleaning',
   status,
   onClose,
   onSaveOrg,
 }) => {
-  const [selectedSlug, setSelectedSlug] = useState<'cleaning' | 'real_estate'>('cleaning');
+  const [selectedSlug, setSelectedSlug] = useState<'cleaning' | 'real_estate'>(initialSlug);
   const current = organizations.find((o) => o.slug === selectedSlug) || organizations[0];
 
   const [name, setName] = useState(current.name);

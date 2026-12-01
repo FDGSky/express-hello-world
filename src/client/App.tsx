@@ -39,6 +39,11 @@ export const App: React.FC = () => {
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [mobileTab, setMobileTab] = useState<'sms' | 'office' | 'boss'>('office');
   const [errorBanner, setErrorBanner] = useState('');
+  const [optimisticMsg, setOptimisticMsg] = useState<{
+    orgSlug: 'real_estate' | 'cleaning';
+    text: string;
+    fileNames: string[];
+  } | null>(null);
 
   const loadAll = useCallback(async () => {
     try {
@@ -148,6 +153,11 @@ export const App: React.FC = () => {
   }) => {
     setSending(true);
     setErrorBanner('');
+    setOptimisticMsg({
+      orgSlug: params.orgSlug,
+      text: params.messageText || `[Sent ${params.files.length} attachment(s)]`,
+      fileNames: params.files.map((f) => f.name),
+    });
     try {
       const { ticket } = await sendCustomerSms(params);
       // Guarantee full visual choreography even if SSE was buffered by a proxy
@@ -219,22 +229,34 @@ export const App: React.FC = () => {
               statusPill: `${ticket.ticketCode} • 4-AI JURY`,
               jurorVotes: ticket.juryVerdicts,
               timestamp: new Date().toISOString(),
-            },
-            {
-              id: `syn_6_${ticket.id}`,
-              stage: ticket.status === 'auto_sent' ? 'auto_sent' : 'boss_pending',
-              ticketCode: ticket.ticketCode,
-              orgSlug: ticket.orgSlug,
-              speaker: ticket.status === 'auto_sent' ? 'AUTO-PILOT → SMS TRUCK' : 'BOSS CORNER OFFICE',
-              message:
-                ticket.status === 'auto_sent'
-                  ? `Unanimous Jury approval (${ticket.avgOverallScore}/100)! Loading papers into SMS Express Truck.`
-                  : `Delivered to Boss desk for manual approval (${ticket.avgOverallScore}/100 Jury score).`,
-              statusPill: ticket.status === 'auto_sent' ? `${ticket.ticketCode} • SHIPPED` : `${ticket.ticketCode} • BOSS QUEUE`,
-              jurorVotes: ticket.juryVerdicts,
-              timestamp: new Date().toISOString(),
             }
           );
+          if (ticket.attempts > 1) {
+            synthetic.push({
+              id: `syn_5b_${ticket.id}`,
+              stage: 'jury_rewrite',
+              ticketCode: ticket.ticketCode,
+              orgSlug: ticket.orgSlug,
+              speaker: 'JURY → RECEPTION AUTO-REWRITE',
+              message: 'Jury requested an improvement; Reception Pam rewrote the draft and re-audited!',
+              statusPill: `${ticket.ticketCode} • SELF-CORRECT`,
+              timestamp: new Date().toISOString(),
+            });
+          }
+          synthetic.push({
+            id: `syn_6_${ticket.id}`,
+            stage: ticket.status === 'auto_sent' ? 'auto_sent' : 'boss_pending',
+            ticketCode: ticket.ticketCode,
+            orgSlug: ticket.orgSlug,
+            speaker: ticket.status === 'auto_sent' ? 'AUTO-PILOT → SMS TRUCK' : 'BOSS CORNER OFFICE',
+            message:
+              ticket.status === 'auto_sent'
+                ? `Unanimous Jury approval (${ticket.avgOverallScore}/100)! Loading papers into SMS Express Truck.`
+                : `Delivered to Boss desk for manual approval (${ticket.avgOverallScore}/100 Jury score).`,
+            statusPill: ticket.status === 'auto_sent' ? `${ticket.ticketCode} • SHIPPED` : `${ticket.ticketCode} • BOSS QUEUE`,
+            jurorVotes: ticket.juryVerdicts,
+            timestamp: new Date().toISOString(),
+          });
         }
         return [...prev.slice(-16), ...synthetic];
       });
@@ -242,6 +264,7 @@ export const App: React.FC = () => {
     } catch (err) {
       setErrorBanner((err as Error).message);
     } finally {
+      setOptimisticMsg(null);
       setSending(false);
     }
   };
@@ -386,6 +409,7 @@ export const App: React.FC = () => {
             activeOrg={activeOrg}
             onSelectOrg={setActiveOrgSlug}
             messages={data.messages}
+            optimisticMsg={optimisticMsg}
             sending={sending}
             onSend={handleSendSms}
           />
@@ -450,6 +474,7 @@ export const App: React.FC = () => {
       {showRulesModal && (
         <RulesConfigModal
           organizations={data.organizations}
+          initialSlug={activeOrgSlug}
           status={data.status}
           onClose={() => setShowRulesModal(false)}
           onSaveOrg={async (slug, patch) => {

@@ -8,6 +8,11 @@ interface CustomerSmsPanelProps {
   activeOrg: Organization;
   onSelectOrg: (slug: 'real_estate' | 'cleaning') => void;
   messages: ChatMessage[];
+  optimisticMsg?: {
+    orgSlug: 'real_estate' | 'cleaning';
+    text: string;
+    fileNames: string[];
+  } | null;
   sending: boolean;
   onSend: (params: {
     orgSlug: 'real_estate' | 'cleaning';
@@ -23,6 +28,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
   activeOrg,
   onSelectOrg,
   messages,
+  optimisticMsg,
   sending,
   onSend,
 }) => {
@@ -276,9 +282,20 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             </div>
           );
         })}
+        {optimisticMsg && optimisticMsg.orgSlug === activeOrg.slug && (
+          <div className="self-end max-w-[88%] rounded-2xl rounded-br-sm bg-sky-600/85 text-white px-3 py-2 shadow space-y-1">
+            {optimisticMsg.fileNames.length > 0 && (
+              <div className="text-[10px] text-sky-100 font-semibold">
+                📎 {optimisticMsg.fileNames.join(', ')}
+              </div>
+            )}
+            <div className="leading-snug whitespace-pre-wrap">{optimisticMsg.text}</div>
+            <div className="text-[9px] text-sky-100/80 text-right">Sending...</div>
+          </div>
+        )}
         {sending && (
           <div className="self-center w-full rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 px-2.5 py-1.5 text-[11px] text-center animate-pulse">
-            ⏳ Processing through Security Guard → Reception → 4-AI Jury...
+            ⏳ Processing through Security Guard → Reception → QA → 4-AI Jury...
           </div>
         )}
         <div ref={bottomRef} />

@@ -467,14 +467,29 @@ export async function runSecurityGuard(
       });
     }
 
-    // EICAR test check inside file
-    const textSample = file.buffer.subarray(0, 4096).toString('utf-8');
+    // EICAR test check & embedded URL scan inside file
+    const textSample = file.buffer.subarray(0, 8192).toString('utf-8');
     if (textSample.includes(EICAR_SIGNATURE)) {
       checks.push({
         engine: 'EICAR Antivirus Signature',
         status: 'fail',
         detail: 'BLOCKED: EICAR antivirus test signature detected inside attachment!',
       });
+    }
+
+    if (!magic.isImage) {
+      const embeddedUrls = extractUrls(textSample).slice(0, 3);
+      for (const embUrl of embeddedUrls) {
+        const embChecks = inspectUrlHeuristics(embUrl);
+        const bad = embChecks.find((c) => c.status === 'fail');
+        if (bad) {
+          checks.push({
+            engine: 'Embedded Document URL Scanner',
+            status: 'fail',
+            detail: `BLOCKED dangerous URL inside file (${embUrl}): ${bad.detail}`,
+          });
+        }
+      }
     }
 
     // VirusTotal hash lookup
