@@ -901,123 +901,249 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
       }
     };
 
+    const drawChair = (x: number, y: number, color = '#334155') => {
+      px(x, y + 7, 12, 3, 'rgba(15,23,42,0.28)');
+      px(x + 1, y, 10, 8, '#0f172a');
+      px(x + 2, y + 1, 8, 6, color);
+      px(x + 2, y + 1, 8, 2, 'rgba(255,255,255,0.18)');
+    };
+
+    const drawMonitor = (x: number, y: number, screenColor: string, active = false) => {
+      px(x, y, 18, 11, '#0f172a');
+      px(x + 1, y + 1, 16, 8, '#1e293b');
+      px(x + 2, y + 2, 14, 6, screenColor);
+      // Animated scanlines / code lines on screen
+      if (active) {
+        const shift = Math.floor(frame / 8) % 3;
+        px(x + 3, y + 3 + shift, 8, 1, '#ffffff');
+        px(x + 3, y + 6 - Math.min(2, shift), 10, 1, 'rgba(255,255,255,0.75)');
+      } else {
+        px(x + 3, y + 3, 6, 1, 'rgba(255,255,255,0.55)');
+      }
+      // Keyboard + mouse
+      px(x + 3, y + 12, 10, 3, '#cbd5e1');
+      px(x + 15, y + 12, 3, 3, '#94a3b8');
+    };
+
     const render = () => {
       frame++;
       const org = activeOrgRef.current;
+      const actZone = activeStationRef.current.timer > 0 ? activeStationRef.current.zone : '';
+      if (activeStationRef.current.timer > 0) activeStationRef.current.timer--;
 
-      // 1. Detailed Office Carpet Floor with subtle checkered weave
-      px(0, 0, LOGICAL_W, LOGICAL_H, '#cec4ae');
+      // 1. Rich Warm Office Carpet with subtle weave & woven hallway runner
+      px(0, 0, LOGICAL_W, LOGICAL_H, '#d2c8b4');
       for (let gx = 0; gx < LOGICAL_W; gx += 16) {
-        for (let gy = 34; gy < LOGICAL_H; gy += 16) {
+        for (let gy = 36; gy < LOGICAL_H; gy += 16) {
           if ((gx / 16 + gy / 16) % 2 === 0) {
-            px(gx, gy, 16, 16, '#c6bba3');
+            px(gx, gy, 16, 16, '#cabfa8');
           }
+          px(gx + 2, gy + 2, 2, 1, 'rgba(255,255,255,0.14)');
         }
       }
 
-      // 2. Top Wall with depth molding, framed art, and Venetian blinds
-      px(0, 0, LOGICAL_W, 34, '#e7e1d5');
-      px(0, 31, LOGICAL_W, 3, '#a69b86');
+      // Soft warm hallway guide path dots (animated flow indicator!)
+      const dotPhase = Math.floor(frame / 10) % 4;
+      const flowDots: Array<[number, number]> = [
+        [62, 134], [62, 144],
+        [124, 174], [124, 152], [124, 134],
+        [162, 134], [204, 134], [246, 134], [288, 134], [320, 134],
+        [324, 166], [324, 194], [324, 224],
+      ];
+      flowDots.forEach(([dx, dy], idx) => {
+        const lit = idx % 4 === dotPhase;
+        px(dx, dy, 3, 3, lit ? org.accentColor : 'rgba(100,116,139,0.28)');
+      });
+
+      // 2. Top Wall with depth wainscoting, wood trim, corkboard, ticking clock, and Venetian blinds
+      px(0, 0, LOGICAL_W, 36, '#ebe5d9');
+      px(0, 26, LOGICAL_W, 6, '#d9d0be'); // wainscot lower panel
+      px(0, 32, LOGICAL_W, 3, '#785a3c'); // hardwood baseboard trim
+      px(0, 35, LOGICAL_W, 3, 'rgba(15,23,42,0.16)'); // wall drop shadow on floor
 
       const drawWindow = (wx: number, ww: number) => {
-        px(wx - 1, 4, ww + 2, 23, '#475569');
-        px(wx, 5, ww, 21, '#7dd3fc');
+        px(wx - 2, 3, ww + 4, 24, '#64748b');
+        px(wx - 1, 4, ww + 2, 22, '#334155');
+        px(wx, 5, ww, 20, '#38bdf8');
         px(wx, 5, ww, 7, '#bae6fd');
+        // Soft pixel cloud outside
+        px(wx + 8, 9, 12, 3, '#f8fafc');
+        px(wx + 11, 7, 6, 2, '#ffffff');
         for (let by = 7; by < 24; by += 3) {
-          px(wx + 1, by, ww - 2, 1, '#f1f5f9');
+          px(wx + 1, by, ww - 2, 1, '#e2e8f0');
         }
+        // Sill
+        px(wx - 2, 26, ww + 4, 2, '#94a3b8');
       };
-      drawWindow(16, 54);
-      drawWindow(86, 46);
-      drawWindow(354, 110); // Boss corner office panoramic blinds
+      drawWindow(14, 52);
+      drawWindow(80, 40);
+      drawWindow(356, 108); // Boss corner office panoramic window
 
-      // Company Wall Signboard
-      px(154, 5, 178, 22, '#0f172a');
-      px(156, 7, 174, 18, '#1e293b');
-      px(156, 7, 5, 18, org.accentColor);
-      drawText(org.name.toUpperCase(), 245, 15.5, '#f8fafc', 6.2, 'center');
+      // Wall Clock (between window & banner) with animated hand!
+      px(130, 8, 14, 14, '#1e293b');
+      px(132, 10, 10, 10, '#f8fafc');
+      px(136, 14, 2, 2, '#0f172a');
+      const clkAngle = (frame * 0.04) % (Math.PI * 2);
+      px(136 + Math.round(Math.cos(clkAngle) * 3), 14 + Math.round(Math.sin(clkAngle) * 3), 2, 2, '#ef4444');
+      px(137, 11, 1, 4, '#0f172a');
+
+      // Corkboard with colorful sticky notes next to Boss wall
+      px(326, 7, 22, 16, '#7c2d12');
+      px(328, 9, 18, 12, '#c28b52');
+      px(330, 11, 4, 4, '#fef08a');
+      px(336, 11, 4, 4, '#f472b6');
+      px(341, 12, 3, 4, '#7dd3fc');
+      px(332, 16, 4, 3, '#86efac');
+
+      // Company Wall Signboard (premium wood & neon accent)
+      px(152, 4, 166, 24, '#0f172a');
+      px(154, 6, 162, 20, '#1e293b');
+      px(154, 6, 5, 20, org.accentColor);
+      px(311, 6, 5, 20, org.accentColor);
+      drawText(org.name.toUpperCase(), 235, 15.5, '#f8fafc', 6.1, 'center');
       drawText(
         org.approvalMode === 'baa' ? 'MODE: BOSS APPROVES ALL (BAA)' : 'MODE: AUTO-PILOT + ESCALATION',
-        245,
-        22,
+        235,
+        22.5,
         org.approvalMode === 'baa' ? '#fbbf24' : '#34d399',
         4.6,
         'center'
       );
 
+      // Helper for glowing active zone border
+      const drawZoneHighlight = (x: number, y: number, w: number, h: number, zoneName: string, col: string) => {
+        if (actZone !== zoneName) return;
+        const pulse = frame % 18 < 9;
+        ctx.strokeStyle = pulse ? col : 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      };
+
       // 3. ZONE 1 (Top-Left): SECURITY DESK (DWIGHT)
-      px(6, 40, 112, 86, 'rgba(30, 41, 59, 0.11)');
-      px(6, 40, 112, 2, '#475569');
-      drawText('1. SECURITY DESK', 10, 50, '#1e293b', 5.3);
-      // Entrance Door
-      px(6, 68, 9, 34, '#334155');
-      px(8, 70, 5, 30, '#38bdf8');
-      drawText('SMS', 18, 86, '#0f172a', 5);
-      // Desk + Scanner Monitor
-      px(42, 70, 44, 18, '#5c2d12');
-      px(44, 72, 40, 14, '#854d0e');
-      px(54, 66, 18, 10, '#0f172a');
-      px(56, 68, 14, 6, scanBeamRef.current.timer > 0 ? scanBeamRef.current.color : '#22c55e');
+      px(6, 42, 112, 86, 'rgba(30, 41, 59, 0.12)');
+      px(6, 42, 112, 3, '#475569');
+      px(6, 126, 112, 2, 'rgba(15,23,42,0.18)');
+      drawZoneHighlight(6, 42, 112, 86, 'security', activeStationRef.current.color);
+      drawText('1. SECURITY DESK', 11, 53, '#1e293b', 5.3);
+      // Entrance SMS Glass Door
+      px(6, 68, 10, 36, '#334155');
+      px(8, 70, 6, 32, '#38bdf8');
+      px(9, 72, 2, 28, '#bae6fd'); // glass shine
+      drawText('SMS', 19, 88, '#0f172a', 5);
+      // Dwight's Chair + Beveled Desk + Scanner Monitor + RED STAPLER IN JELLO!
+      drawChair(56, 95, '#78350f');
+      px(42, 88, 46, 4, 'rgba(15,23,42,0.22)'); // desk drop shadow
+      px(40, 70, 48, 20, '#451a03');
+      px(42, 72, 44, 16, '#854d0e');
+      px(42, 72, 44, 2, '#a16207'); // wood highlight
+      drawMonitor(54, 65, scanBeamRef.current.timer > 0 ? scanBeamRef.current.color : '#22c55e', scanBeamRef.current.timer > 0);
+      // Iconic Yellow Jell-O with Red Stapler inside!
+      px(77, 74, 7, 6, '#facc15');
+      px(79, 76, 3, 2, '#dc2626');
       // Siren Beacon
       const beaconOn = scanBeamRef.current.timer > 0;
       if (beaconOn) scanBeamRef.current.timer--;
-      px(100, 48, 9, 9, '#0f172a');
-      px(101, 49, 7, 7, beaconOn ? (frame % 10 < 5 ? scanBeamRef.current.color : '#0f172a') : '#16a34a');
+      px(101, 48, 10, 10, '#0f172a');
+      px(102, 49, 8, 8, beaconOn ? (frame % 10 < 5 ? scanBeamRef.current.color : '#0f172a') : '#16a34a');
       if (beaconOn) {
-        ctx.fillStyle = `${scanBeamRef.current.color}40`;
-        ctx.fillRect(28, 68, 60, 34);
+        ctx.fillStyle = `${scanBeamRef.current.color}38`;
+        ctx.fillRect(24, 66, 66, 38);
       }
 
-      // 4. ZONE 2 (Bottom-Left): RECEPTION DESK (PAM)
-      px(6, 152, 112, 130, 'rgba(56, 189, 248, 0.08)');
-      drawText('2. RECEPTION AI', 10, 162, '#1e3a8a', 5.3);
-      px(20, 192, 82, 16, '#78350f');
-      px(22, 194, 78, 12, '#a16207');
-      px(20, 208, 16, 36, '#78350f');
-      px(52, 186, 18, 11, '#0f172a');
-      px(54, 188, 14, 7, '#38bdf8');
-      px(28, 196, 10, 6, '#1e293b'); // phone
-      px(84, 194, 6, 8, '#f472b6'); // candy jar
+      // 4. ZONE 2 (Bottom-Left): RECEPTION DESK (PAM) + BANDIT'S CAT BED
+      px(6, 152, 112, 130, 'rgba(56, 189, 248, 0.09)');
+      px(6, 152, 112, 2, '#0284c7');
+      drawZoneHighlight(6, 152, 112, 130, 'reception', '#38bdf8');
+      drawText('2. RECEPTION AI', 11, 163, '#1e3a8a', 5.3);
+      drawChair(58, 218, '#be185d');
+      // Reception L-desk with shadow & trim
+      px(22, 208, 82, 4, 'rgba(15,23,42,0.22)');
+      px(20, 190, 84, 18, '#5c2d12');
+      px(22, 192, 80, 14, '#9a5b22');
+      px(22, 192, 80, 2, '#c27834');
+      px(20, 208, 16, 36, '#5c2d12');
+      px(22, 208, 12, 34, '#9a5b22');
+      drawMonitor(52, 184, '#38bdf8', agentsRef.current.pam.workingTimer > 0);
+      px(27, 196, 11, 6, '#1e293b'); // reception phone
+      px(86, 193, 7, 8, '#f472b6'); // reception candy jar
+      px(88, 195, 3, 4, '#fdf2f8');
       drawPlant(12, 258);
+      // Cozy Cat Bed + Food Bowl for Bandit!
+      px(82, 260, 22, 14, '#7c2d12');
+      px(84, 262, 18, 10, '#fdba74');
+      px(70, 266, 7, 5, '#38bdf8');
+      px(71, 267, 5, 3, '#92400e');
 
       // 5. ZONE 3 (Top-Center): VERIFICATION WING (BRAND QA + MSG QA)
-      px(134, 40, 162, 84, 'rgba(99, 102, 241, 0.09)');
-      px(134, 40, 162, 2, '#4338ca');
-      drawText('3. VERIFICATION DESKS', 140, 50, '#312e81', 5.3);
-      // Brand QA Desk
-      px(148, 76, 46, 16, '#5c2d12');
-      px(150, 78, 42, 12, '#92400e');
-      px(162, 72, 16, 9, '#0f172a');
-      px(164, 74, 12, 5, '#38bdf8');
-      // Message QA Desk
-      px(222, 76, 46, 16, '#5c2d12');
-      px(224, 78, 42, 12, '#92400e');
-      px(236, 72, 16, 9, '#0f172a');
-      px(238, 74, 12, 5, '#f59e0b');
-      // Isolated DB Cabinets
-      px(142, 54, 42, 12, '#0284c7');
-      drawText('CLEAN DB', 163, 62, '#ffffff', 4.6, 'center');
-      px(192, 54, 42, 12, '#7c3aed');
-      drawText('REALTY DB', 213, 62, '#ffffff', 4.6, 'center');
-      px(242, 54, 46, 12, '#ef4444');
-      drawText('EST CAL', 265, 62, '#ffffff', 4.6, 'center');
+      px(134, 42, 174, 86, 'rgba(99, 102, 241, 0.09)');
+      px(134, 42, 174, 3, '#4338ca');
+      px(134, 126, 174, 2, 'rgba(15,23,42,0.16)');
+      drawZoneHighlight(134, 42, 174, 86, 'qa', '#6366f1');
+      drawText('3. VERIFICATION DESKS', 140, 52, '#312e81', 5.3);
+      // Isolated DB Cabinets + EST Calendar with 3D tops
+      const drawCabinet = (x: number, w: number, col: string, dark: string, label: string) => {
+        px(x, 56, w, 14, dark);
+        px(x + 1, 57, w - 2, 11, col);
+        px(x + w / 2 - 4, 65, 8, 1, '#ffffff');
+        drawText(label, x + w / 2, 64, '#ffffff', 4.6, 'center');
+      };
+      drawCabinet(142, 46, '#0284c7', '#0c4a6e', 'CLEAN DB');
+      drawCabinet(196, 46, '#7c3aed', '#4c1d95', 'REALTY DB');
+      drawCabinet(250, 50, '#ef4444', '#7f1d1d', 'EST CAL');
+
+      // Brand QA Desk + Chair
+      drawChair(164, 102, '#0369a1');
+      px(148, 92, 46, 3, 'rgba(15,23,42,0.2)');
+      px(146, 76, 48, 17, '#451a03');
+      px(148, 78, 44, 13, '#92400e');
+      drawMonitor(161, 71, '#38bdf8', agentsRef.current.brand_ver.workingTimer > 0);
+
+      // Message QA Desk + Chair
+      drawChair(238, 102, '#b45309');
+      px(222, 92, 46, 3, 'rgba(15,23,42,0.2)');
+      px(220, 76, 48, 17, '#451a03');
+      px(222, 78, 44, 13, '#92400e');
+      drawMonitor(235, 71, '#f59e0b', agentsRef.current.msg_ver.workingTimer > 0);
+
+      // Bullpen Break Corner: Watercooler + Coffee Maker between QA & Boss!
+      px(314, 52, 14, 10, '#bae6fd');
+      px(312, 62, 18, 18, '#f1f5f9');
+      px(315, 68, 4, 2, '#3b82f6');
+      px(321, 68, 4, 2, '#ef4444');
+      px(312, 86, 18, 14, '#78350f');
+      px(315, 88, 6, 8, '#1e293b'); // coffee pot
+      px(323, 89, 5, 6, '#f472b6'); // donut box
 
       // 6. ZONE 4 (Bottom-Center): CONFERENCE ROOM — 4-AI JURY
-      px(134, 146, 172, 136, '#dad2c1');
-      px(134, 146, 172, 3, '#64748b');
-      px(134, 146, 3, 136, '#64748b');
-      px(303, 146, 3, 136, '#64748b');
-      px(134, 279, 172, 3, '#64748b');
-      px(134, 198, 3, 28, '#cec4ae'); // doorway
-      drawText('4. CONFERENCE ROOM (4-AI JURY)', 142, 158, '#334155', 5.2);
-      // Mahogany Conference Table
-      px(164, 200, 100, 30, '#5c2d12');
+      px(134, 146, 174, 136, '#ddd5c4');
+      // Subtle blue-gray conference carpet rug
+      px(144, 164, 154, 108, '#cfc7b5');
+      // Glass-trimmed walls with depth
+      px(134, 146, 174, 4, '#475569');
+      px(134, 147, 174, 1, '#94a3b8');
+      px(134, 146, 4, 136, '#475569');
+      px(304, 146, 4, 136, '#475569');
+      px(134, 278, 174, 4, '#475569');
+      px(134, 198, 4, 28, '#d2c8b4'); // doorway
+      drawZoneHighlight(134, 146, 174, 136, 'jury', '#a855f7');
+      drawText('4. CONFERENCE ROOM (4-AI JURY)', 142, 159, '#1e293b', 5.2);
+      // Conference Chairs
+      drawChair(178, 186, '#1e40af');
+      drawChair(236, 186, '#0369a1');
+      drawChair(178, 244, '#065f46');
+      drawChair(236, 244, '#6b21a8');
+      // Beveled Mahogany Conference Table with shadow
+      px(166, 230, 100, 4, 'rgba(15,23,42,0.26)');
+      px(162, 198, 104, 34, '#451a03');
+      px(164, 200, 100, 30, '#854d0e');
       px(166, 202, 96, 26, '#9a3412');
-      px(176, 206, 12, 7, '#f1f5f9');
-      px(238, 206, 12, 7, '#f1f5f9');
-      px(176, 217, 12, 7, '#f1f5f9');
-      px(238, 217, 12, 7, '#f1f5f9');
-      drawText('BRAND + CONTEXT', 214, 217, '#fde68a', 4.8, 'center');
+      px(166, 202, 96, 2, '#c2410c');
+      // Laptops / scorecards on table
+      px(176, 206, 13, 7, '#f1f5f9');
+      px(238, 206, 13, 7, '#f1f5f9');
+      px(176, 218, 13, 7, '#f1f5f9');
+      px(238, 218, 13, 7, '#f1f5f9');
+      drawText('BRAND + CONTEXT', 214, 217, '#fde68a', 4.9, 'center');
       if (tableFolderRef.current.visible) {
         const glow = frame % 16 < 8;
         px(206, 204, 16, 10, glow ? '#fef08a' : '#0f172a');
@@ -1026,29 +1152,47 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
       }
 
       // 7. ZONE 5 (Top-Right): BOSS CORNER OFFICE (MICHAEL)
-      px(336, 40, 138, 114, '#e0d8c7');
-      px(336, 40, 3, 114, '#475569');
-      px(336, 151, 138, 3, '#475569');
-      px(336, 108, 3, 28, '#e0d8c7'); // Boss door
-      drawText('BOSS CORNER OFFICE', 344, 50, '#7c2d12', 5.3);
-      // Executive Desk
-      px(364, 102, 74, 22, '#451a03');
-      px(366, 104, 70, 18, '#78350f');
-      px(384, 106, 20, 11, '#0f172a');
-      px(386, 108, 16, 7, pendingBossRef.current > 0 ? '#fbbf24' : '#38bdf8');
-      // World's Best Boss Mug
-      px(418, 110, 7, 7, '#ffffff');
-      px(425, 111, 2, 5, '#cbd5e1');
-      px(419, 112, 5, 2, '#f59e0b');
+      px(336, 42, 138, 114, '#e3dac8');
+      // Executive Burgundy & Gold Rug!
+      px(352, 64, 106, 74, '#7c2d12');
+      px(355, 67, 100, 68, '#991b1b');
+      px(358, 70, 94, 62, '#7f1d1d');
+      // Warm sunbeams slanting from panoramic blinds
+      ctx.fillStyle = 'rgba(254, 249, 195, 0.14)';
+      ctx.fillRect(358, 42, 24, 52);
+      ctx.fillRect(396, 42, 24, 52);
+      ctx.fillRect(434, 42, 24, 52);
+      // Walls + glass door
+      px(336, 42, 4, 114, '#475569');
+      px(336, 152, 138, 4, '#475569');
+      px(336, 108, 4, 28, '#e3dac8');
+      drawZoneHighlight(336, 42, 138, 114, 'boss', '#fbbf24');
+      drawText('BOSS CORNER OFFICE', 345, 53, '#7c2d12', 5.3);
+      // Plush Boss Chair
+      drawChair(390, 96, '#0f172a');
+      // Executive Mahogany Desk with shadow
+      px(366, 124, 74, 4, 'rgba(15,23,42,0.3)');
+      px(362, 100, 78, 25, '#3b1504');
+      px(364, 102, 74, 21, '#78350f');
+      px(364, 102, 74, 2, '#b45309');
+      drawMonitor(384, 104, pendingBossRef.current > 0 ? '#fbbf24' : '#38bdf8', pendingBossRef.current > 0);
+      // World's Best Boss Mug + Rising Pixel Steam!
+      px(420, 109, 7, 7, '#ffffff');
+      px(427, 110, 2, 5, '#cbd5e1');
+      px(421, 111, 5, 2, '#f59e0b');
+      const steamY = (frame >> 4) % 4;
+      px(422, 105 - steamY, 2, 2, 'rgba(255,255,255,0.55)');
+      px(425, 103 - ((steamY + 2) % 4), 1, 2, 'rgba(255,255,255,0.45)');
       drawPlant(452, 58);
 
       if (pendingBossRef.current > 0) {
         const pulse = frame % 24 < 12;
-        px(450, 44, 16, 14, pulse ? '#f59e0b' : '#78350f');
-        drawText(String(pendingBossRef.current), 458, 53.5, '#0f172a', 7, 'center');
+        px(450, 46, 16, 14, pulse ? '#f59e0b' : '#78350f');
+        drawText(String(pendingBossRef.current), 458, 55.5, '#0f172a', 7, 'center');
       }
 
       // 8. ZONE 6 (Bottom-Right): DISPATCH DOCK + DELIVERY TRUCK CARRYING PAPERS
+      drawZoneHighlight(338, 198, 138, 86, 'dock', '#34d399');
       drawDeliveryTruck();
 
       // 9. Draw Office Mascot ("Bandit" the Cat) & All 9 Characters sorted by Y

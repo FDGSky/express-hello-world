@@ -9,6 +9,7 @@ import {
   Smartphone,
   Volume2,
   VolumeX,
+  Play,
 } from 'lucide-react';
 import type { BootstrapPayload, OfficeEvent } from '../shared/types.js';
 import {
@@ -42,6 +43,7 @@ export const App: React.FC = () => {
   const [showLogsModal, setShowLogsModal] = useState(false);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [toast, setToast] = useState<{ text: string; tone: 'ok' | 'warn' | 'info' } | null>(null);
   const [mobileTab, setMobileTab] = useState<'sms' | 'office' | 'boss'>('office');
   const [errorBanner, setErrorBanner] = useState('');
   const [optimisticMsg, setOptimisticMsg] = useState<{
@@ -50,6 +52,13 @@ export const App: React.FC = () => {
     text: string;
     fileNames: string[];
   } | null>(null);
+
+  const showToast = useCallback((text: string, tone: 'ok' | 'warn' | 'info' = 'ok') => {
+    setToast({ text, tone });
+    window.setTimeout(() => {
+      setToast((curr) => (curr?.text === text ? null : curr));
+    }, 3200);
+  }, []);
 
   const loadAll = useCallback(async () => {
     try {
@@ -336,6 +345,14 @@ export const App: React.FC = () => {
         },
       ]);
       await loadAll();
+      showToast(
+        params.action === 'reject'
+          ? `Ticket ${ticket.ticketCode} rejected & saved to Rejected Log.`
+          : params.action === 'rewrite'
+            ? `AI Jury rewrote ${ticket.ticketCode}!`
+            : `Approved! ${ticket.ticketCode} loaded on SMS Express Truck.`,
+        params.action === 'reject' ? 'warn' : 'ok'
+      );
     } catch (err) {
       setErrorBanner((err as Error).message);
     } finally {
@@ -347,6 +364,25 @@ export const App: React.FC = () => {
     const nextMode = activeOrg.approvalMode === 'baa' ? 'auto_pilot' : 'baa';
     await updateOrganization(activeOrg.slug, { approvalMode: nextMode });
     await loadAll();
+    showToast(
+      `${activeOrg.name} switched to ${nextMode === 'baa' ? 'BAA (Boss Approves All)' : 'Auto-Pilot'}.`,
+      'info'
+    );
+  };
+
+  const handleRunTour = async () => {
+    if (sending) return;
+    showToast('Running Live Demo Showcase...', 'info');
+    await handleSendSms({
+      orgSlug: activeOrg.slug,
+      customerName: 'Alex Rivera',
+      customerPhone: activeCustomerPhone,
+      messageText:
+        activeOrg.slug === 'cleaning'
+          ? 'Hi! Can I get 35% off a 3BR Deep Clean Friday morning, and also tell me about your Brickell Condo?'
+          : 'Hi! Can you drop 20% off the Brickell Bay 2BR Condo and send a maid to clean it before Thursday 11 AM EST?',
+      files: [],
+    });
   };
 
   const handleReset = async () => {
@@ -359,12 +395,28 @@ export const App: React.FC = () => {
     await resetDemoData();
     setEventQueue([]);
     await loadAll();
+    showToast('Demo data cleanly reset in Neon DB.', 'info');
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col p-2.5 md:p-3.5 pb-20 lg:pb-3.5 max-w-[1680px] mx-auto space-y-2.5 lg:overflow-hidden">
+    <div className="min-h-screen lg:h-screen flex flex-col p-2.5 md:p-3.5 pb-20 lg:pb-3.5 max-w-[1680px] mx-auto space-y-2.5 lg:overflow-hidden relative">
+      {/* Floating Toast */}
+      {toast && (
+        <div
+          className={`fixed top-4 right-4 z-50 px-3.5 py-2 rounded-xl border text-xs font-bold shadow-2xl backdrop-blur ${
+            toast.tone === 'warn'
+              ? 'bg-rose-950/90 border-rose-500/60 text-rose-200'
+              : toast.tone === 'info'
+                ? 'bg-sky-950/90 border-sky-500/60 text-sky-200'
+                : 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200'
+          }`}
+        >
+          {toast.text}
+        </div>
+      )}
+
       {/* Top HQ Control Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#131924] border-2 border-[#263145] shrink-0">
+      <header className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-xl bg-[#111826]/95 backdrop-blur border border-[#253248] shadow-lg shrink-0">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="px-2.5 py-1 rounded bg-amber-500 text-slate-950 font-pixel font-extrabold text-[11px]">
             MINI OFFICE AI
@@ -394,32 +446,41 @@ export const App: React.FC = () => {
           </span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <button
+            type="button"
+            disabled={sending}
+            onClick={handleRunTour}
+            title="Launch a 1-click live demo showcase for the client"
+            className="pixel-btn px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
+          >
+            <Play className="w-3 h-3" /> Demo Tour
+          </button>
           <button
             type="button"
             onClick={handleQuickToggleMode}
             className={`pixel-btn px-2.5 py-1 rounded font-pixel font-bold text-[11px] ${
               activeOrg.approvalMode === 'baa'
                 ? 'bg-amber-500 text-slate-950'
-                : 'bg-emerald-600 text-white'
+                : 'bg-sky-600 text-white'
             }`}
             title="Switch active company between Auto-Pilot and Boss Approves All (BAA)"
           >
-            {activeOrg.approvalMode === 'baa' ? '👑 Mode: BAA (Approve All)' : '🚀 Mode: Auto-Pilot'}
+            {activeOrg.approvalMode === 'baa' ? '👑 BAA' : '🚀 Auto-Pilot'}
           </button>
           <button
             type="button"
             onClick={() => setShowRulesModal(true)}
             className="pixel-btn px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
           >
-            <Settings className="w-3.5 h-3.5" /> Rules & Brands
+            <Settings className="w-3.5 h-3.5" /> Rules
           </button>
           <button
             type="button"
             onClick={() => setShowLogsModal(true)}
             className="pixel-btn px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-white font-pixel font-bold text-[11px] flex items-center gap-1"
           >
-            <ScrollText className="w-3.5 h-3.5" /> Scans & Logs ({data.auditLogs.length})
+            <ScrollText className="w-3.5 h-3.5" /> Logs ({data.auditLogs.length})
           </button>
           <button
             type="button"

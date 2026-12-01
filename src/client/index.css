@@ -1,11 +1,11 @@
 @import "tailwindcss";
 
 :root {
-  --bg: #0b0f17;
-  --card: #131924;
-  --border: #263145;
-  --fg: #e6edf3;
-  --muted: #8b949e;
+  --bg: #070b12;
+  --card: #111826;
+  --border: #253248;
+  --fg: #edf2f7;
+  --muted: #94a3b8;
 }
 
 * {
@@ -15,6 +15,11 @@
 body {
   margin: 0;
   background-color: var(--bg);
+  background-image:
+    radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.12), transparent 42%),
+    radial-gradient(circle at 80% 0%, rgba(168, 85, 247, 0.1), transparent 44%),
+    radial-gradient(rgba(148, 163, 184, 0.05) 1px, transparent 0);
+  background-size: 100% 100%, 100% 100%, 22px 22px;
   color: var(--fg);
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
   -webkit-tap-highlight-color: transparent;
@@ -25,20 +30,27 @@ body {
 }
 
 .gba-frame {
-  border: 4px solid #1e1b2e;
-  box-shadow: inset 0 0 0 2px #6e6a86, 0 8px 0 #09080d;
+  border: 3px solid #26213c;
+  box-shadow:
+    inset 0 0 0 2px #5d567e,
+    0 14px 36px rgba(0, 0, 0, 0.55),
+    0 0 32px rgba(99, 102, 241, 0.12);
 }
 
 .gba-dialog {
-  background: #fffdf5;
-  border-top: 4px solid #2b2640;
-  box-shadow: inset 0 0 0 3px #c8b89a;
+  background: linear-gradient(180deg, #fffef8 0%, #f6eedc 100%);
+  border-top: 3px solid #2b2640;
+  box-shadow: inset 0 0 0 3px #cbb896;
 }
 
 .pixel-btn {
-  border: 2px solid #0f172a;
-  box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.35);
-  transition: transform 0.06s ease, filter 0.12s ease;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 2px 6px rgba(0, 0, 0, 0.28);
+  transition: transform 0.08s ease, filter 0.15s ease;
+}
+
+.pixel-btn:hover {
+  filter: brightness(1.08);
 }
 
 .pixel-btn:active {
@@ -46,21 +58,23 @@ body {
 }
 
 .phone-frame {
-  border: 3px solid #1f2937;
+  border: 2px solid #253349;
   border-radius: 22px;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    0 18px 38px rgba(0, 0, 0, 0.52);
   overflow: hidden;
 }
 
 .sms-bg {
-  background-color: #0b111a;
+  background-color: #09101a;
   background-image: radial-gradient(rgba(148, 163, 184, 0.06) 1px, transparent 0);
   background-size: 16px 16px;
 }
 
 .boss-bg {
-  background-color: #0d1321;
-  background-image: radial-gradient(rgba(251, 191, 36, 0.05) 1px, transparent 0);
+  background-color: #0b1120;
+  background-image: radial-gradient(rgba(251, 191, 36, 0.055) 1px, transparent 0);
   background-size: 18px 18px;
 }
 
@@ -79,6 +93,6 @@ canvas.pixel-canvas {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2b364d;
+  background: #2b3a55;
   border-radius: 999px;
 }

@@ -44,11 +44,24 @@ async function startServer() {
   app.use('/api/webhooks/twilio', twilioRouter);
   app.use('/api', apiRouter);
 
-  // Serve built React frontend in production
+  // Serve built React frontend in production (never cache index.html so deploys appear immediately)
   const distDir = path.resolve(process.cwd(), 'dist');
   if (fs.existsSync(distDir)) {
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '1h',
+      })
+    );
     app.get('/{*splat}', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

@@ -216,10 +216,40 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </div>
               )}
 
-              {/* Customer Incoming Message */}
-              <div className="rounded-lg bg-[#0b111c] p-2 border border-slate-700/80">
-                <div className="text-[10px] font-bold text-slate-400 mb-0.5">CUSTOMER SMS:</div>
+              {/* Customer Incoming Message + Verified Attachments */}
+              <div className="rounded-lg bg-[#0b111c] p-2 border border-slate-700/80 space-y-1.5">
+                <div className="text-[10px] font-bold text-slate-400">CUSTOMER SMS:</div>
                 <div className="text-slate-200 leading-snug">{t.incomingText}</div>
+                {t.attachments.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {t.attachments.map((att) => (
+                      <div
+                        key={att.id}
+                        className={`flex items-center gap-1.5 rounded-lg p-1.5 border text-[10px] ${
+                          att.verdict === 'blocked'
+                            ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
+                            : 'bg-slate-900 border-emerald-500/40 text-slate-200'
+                        }`}
+                      >
+                        {att.previewDataUrl ? (
+                          <img
+                            src={att.previewDataUrl}
+                            alt={att.filename}
+                            className="w-11 h-11 object-cover rounded border border-slate-600"
+                          />
+                        ) : (
+                          <span className="px-1.5 py-1 rounded bg-slate-800 font-mono text-[9px]">FILE</span>
+                        )}
+                        <div className="min-w-0 max-w-[140px]">
+                          <div className="font-bold truncate">{att.filename}</div>
+                          <div className="text-[9px] text-slate-400">
+                            {(att.sizeBytes / 1024).toFixed(1)} KB • {att.verdict.toUpperCase()}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Security Guard Summary */}
