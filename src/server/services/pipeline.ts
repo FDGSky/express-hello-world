@@ -451,10 +451,16 @@ export async function resolveBossDecision(params: {
       `${ticket.ticketCode} • REWRITING`
     );
 
+    const priorMessages = (await store.getMessages(org.slug))
+      .filter((m) => m.sender !== 'system' && (m.customerPhone || '+1 (305) 555-0184') === ticket.customerPhone)
+      .slice(-6)
+      .map((m) => ({ sender: m.sender, text: m.text }));
+
     const newDraft = await generateSupportDraft({
       org,
       otherOrg,
       customerMessage: ticket.incomingText,
+      conversationHistory: priorMessages,
       attachments: ticket.attachments,
       extractedFileNotes: [],
       bossInstruction: ticket.bossNote,
@@ -463,6 +469,7 @@ export async function resolveBossDecision(params: {
       org,
       otherOrg,
       customerMessage: ticket.incomingText,
+      conversationHistory: priorMessages,
       draftReply: newDraft.draft,
       hasAttachments: ticket.attachments.length > 0,
     });

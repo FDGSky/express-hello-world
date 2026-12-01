@@ -1,12 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { OfficeEvent, Organization } from '../../shared/types.js';
+import type { ApprovalTicket, OfficeEvent, Organization, SystemStatus } from '../../shared/types.js';
+import { playOfficeSfx } from '../sfx.js';
 
 interface PixelOfficeCanvasProps {
   activeOrg: Organization;
   eventQueue: OfficeEvent[];
+  tickets: ApprovalTicket[];
+  activeModels?: SystemStatus['activeModels'];
+  soundEnabled: boolean;
   pendingBossCount: number;
   totalProcessed: number;
   totalBlocked: number;
+}
+
+interface InspectedEntity {
+  title: string;
+  role: string;
+  model: string;
+  desc: string;
 }
 
 interface AgentSprite {
@@ -49,12 +60,17 @@ const LOGICAL_H = 290;
 export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
   activeOrg,
   eventQueue,
+  tickets,
+  activeModels,
+  soundEnabled,
   pendingBossCount,
   totalProcessed,
   totalBlocked,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [currentEvent, setCurrentEvent] = useState<OfficeEvent | null>(null);
+  const [inspected, setInspected] = useState<InspectedEntity | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
   const playedIdsRef = useRef<Set<string>>(new Set());
   const pendingPlayRef = useRef<OfficeEvent[]>([]);
   const playingTimerRef = useRef<number | null>(null);
@@ -352,11 +368,18 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
     };
   }, []);
 
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
   // Choreograph physical multi-waypoint agent actions for the active event
   useEffect(() => {
     if (!currentEvent) return;
     const ag = agentsRef.current;
     const folderColor = currentEvent.orgSlug === 'cleaning' ? '#38bdf8' : '#a78bfa';
+    const sfx = (k: Parameters<typeof playOfficeSfx>[0]) => {
+      if (soundEnabledRef.current) playOfficeSfx(k);
+    };
 
     const setBubble = (key: string, text: string, color: string, duration = 140) => {
       if (!ag[key]) return;
@@ -383,6 +406,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
 
     switch (currentEvent.stage) {
       case 'incoming_sms':
+        sfx('sms');
         activeStationRef.current = { zone: 'security', color: '#38bdf8', timer: 110 };
         fxRef.current.push({ x: 24, y: 74, text: `SMS ${currentEvent.ticketCode}!`, color: '#34d399', life: 95 });
         walk('dwight', [{ x: 26, y: 86 }, { x: 62, y: 92 }], folderColor);
@@ -390,6 +414,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'security_scanning':
+        sfx('scan');
         activeStationRef.current = { zone: 'security', color: '#38bdf8', timer: 120 };
         ag.dwight.carryColor = folderColor;
         ag.dwight.workingTimer = 90;
@@ -398,6 +423,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'security_blocked':
+        sfx('alarm');
         activeStationRef.current = { zone: 'security', color: '#ef4444', timer: 160 };
         scanBeamRef.current = { active: true, color: '#ef4444', timer: 165 };
         ag.dwight.carryColor = '#ef4444';
@@ -425,7 +451,6 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
       case 'agent_drafting':
         activeStationRef.current = { zone: 'qa', color: folderColor, timer: 130 };
         ag.dwight.carryColor = null;
-        // Pam physically walks up to Cleaning/Realty DB Cabinet, checks EST Cal, then drops off at Brand/Msg QA!
         walk(
           'pam',
           [
@@ -454,9 +479,9 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'jury_deliberating':
+        sfx('jury');
         activeStationRef.current = { zone: 'jury', color: '#a855f7', timer: 140 };
         tableFolderRef.current = { visible: true, color: folderColor };
-        // Brand QA physically walks down into the Conference Room to deliver the folder to the 4-AI Jury!
         walk(
           'brand_ver',
           [{ x: 124, y: 132 }, { x: 124, y: 206 }, { x: 158, y: 206 }, { x: 124, y: 132 }, { x: ag.brand_ver.homeX, y: ag.brand_ver.homeY }],
@@ -475,6 +500,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'jury_rewrite':
+        sfx('scan');
         activeStationRef.current = { zone: 'boss', color: '#f43f5e', timer: 120 };
         walk('michael', [{ x: 324, y: 124 }, { x: ag.michael.homeX, y: ag.michael.homeY }], '#f43f5e');
         setBubble('michael', 'REWRITE THIS!', '#f43f5e', 145);
@@ -482,9 +508,9 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'boss_pending':
+        sfx('boss_bell');
         activeStationRef.current = { zone: 'boss', color: '#fbbf24', timer: 180 };
         tableFolderRef.current.visible = false;
-        // Claude physically carries the audited folder from Conference Room to the Boss's Corner Office!
         walk(
           'claude',
           [{ x: 126, y: 206 }, { x: 126, y: 132 }, { x: 326, y: 120 }, { x: 126, y: 132 }, { x: ag.claude.homeX, y: ag.claude.homeY }],
@@ -507,6 +533,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'auto_sent':
+        sfx('approve_truck');
         activeStationRef.current = { zone: 'dock', color: '#34d399', timer: 150 };
         tableFolderRef.current.visible = false;
         if (currentEvent.jurorVotes) {
@@ -514,7 +541,6 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
             setBubble(v.jurorId, `${v.overallScore}% ✓`, '#4ade80', 150);
           }
         }
-        // Claude walks papers to the SMS Express Truck!
         walk(
           'claude',
           [{ x: 322, y: 224 }, { x: 368, y: 232 }, { x: ag.claude.homeX, y: ag.claude.homeY }],
@@ -527,9 +553,9 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'boss_approved':
+        sfx('approve_truck');
         activeStationRef.current = { zone: 'dock', color: '#22c55e', timer: 160 };
         ag.michael.carryColor = '#22c55e';
-        // Boss Michael walks down to load the approved papers into the SMS Express Truck!
         walk(
           'michael',
           [{ x: 326, y: 120 }, { x: 326, y: 228 }, { x: 368, y: 232 }, { x: 326, y: 120 }, { x: ag.michael.homeX, y: ag.michael.homeY }],
@@ -544,6 +570,7 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         break;
 
       case 'boss_rejected':
+        sfx('reject');
         activeStationRef.current = { zone: 'boss', color: '#ef4444', timer: 140 };
         ag.michael.carryColor = null;
         setBubble('michael', 'REJECTED & LOGGED', '#ef4444', 170);
@@ -1055,10 +1082,124 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
     };
   }, []);
 
+  const scoredTickets = tickets.filter((t) => t.avgOverallScore > 0);
+  const avgJuryPct = scoredTickets.length
+    ? Math.round(scoredTickets.reduce((s, t) => s + t.avgOverallScore, 0) / scoredTickets.length)
+    : 100;
+  const selfCorrected = tickets.filter((t) => t.attempts > 1).length;
+  const autoSentCount = tickets.filter((t) => t.status === 'auto_sent').length;
+  const autoPilotRate = tickets.length ? Math.round((autoSentCount / tickets.length) * 100) : 0;
+
+  const handleCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const lx = ((e.clientX - rect.left) / rect.width) * LOGICAL_W;
+    const ly = ((e.clientY - rect.top) / rect.height) * LOGICAL_H;
+
+    if (soundEnabledRef.current) playOfficeSfx('click');
+
+    // Check Bandit the Cat
+    const m = mascotRef.current;
+    if (Math.hypot(lx - m.x, ly - m.y) < 18) {
+      m.bubble = 'PRRR! 🐱';
+      m.bubbleTimer = 100;
+      setInspected({
+        title: 'BANDIT (Office Mascot)',
+        role: 'Morale & Threat Sense',
+        model: '100% Pure Cat',
+        desc: 'Patrols the bullpen, hisses at security threats, and celebrates every approved SMS truck dispatch.',
+      });
+      return;
+    }
+
+    // Check SMS Express Truck
+    const tr = truckRef.current;
+    if (lx >= tr.x - 10 && lx <= tr.x + 80 && ly >= 216 && ly <= 264) {
+      setInspected({
+        title: 'SMS POST EXPRESS (Dispatch Truck)',
+        role: 'Outbound SMS & Twilio Gateway',
+        model: 'Twilio REST API / Simulator',
+        desc: 'Loads verified/approved reply packets and delivers them straight to the customer’s phone.',
+      });
+      return;
+    }
+
+    // Check all 9 pixel agents
+    const profiles: Record<string, InspectedEntity> = {
+      dwight: {
+        title: 'DWIGHT — Security Officer',
+        role: '4-Layer Threat & Jailbreak Shield',
+        model: 'Magic Bytes + EICAR + URLhaus + VirusTotal v3',
+        desc: 'Blocks spoofed .EXE-as-.PNG files, malicious URLs inside docs, phishing links, and AI prompt-injection attacks.',
+      },
+      pam: {
+        title: 'PAM — Reception & Support AI',
+        role: 'Multimodal Customer Drafting',
+        model: activeModels?.support || 'openai/gpt-4o-mini',
+        desc: 'Reads verified customer photos/PDFs, queries the isolated company catalog + EST calendar, and drafts replies.',
+      },
+      brand_ver: {
+        title: 'BRAND QA — Coherence Specialist',
+        role: 'Brand Voice & Isolation Check',
+        model: 'Pre-Jury Policy Gate',
+        desc: 'Verifies USD pricing, EST formatting, and ensures zero cross-company leakage between Cleaning & Real Estate.',
+      },
+      msg_ver: {
+        title: 'MSG QA — Context Specialist',
+        role: 'Conversation Continuity Check',
+        model: 'Thread Context Gate',
+        desc: 'Checks that the draft directly answers the customer’s latest SMS and matches their phone thread history.',
+      },
+      claude: {
+        title: 'CLAUDE — Juror #1 (Brand Guardian)',
+        role: 'Strict Brand & Policy Auditor',
+        model: activeModels?.claude || 'anthropic/claude-haiku-5.5',
+        desc: 'Scores Brand & Context coherence (0–100) and triggers automatic rewrites if claims violate company guidelines.',
+      },
+      gemini: {
+        title: 'GEMINI — Juror #2 (Context & Vision)',
+        role: 'Multimodal & Scheduling Auditor',
+        model: activeModels?.gemini || 'google/gemini-3.8-flash',
+        desc: 'Validates message relevance, attachment handling, and EST appointment accuracy.',
+      },
+      gpt: {
+        title: 'GPT — Juror #3 (Tone & Clarity)',
+        role: 'Customer Experience Auditor',
+        model: activeModels?.gpt || 'openai/gpt-4o-mini',
+        desc: 'Audits SMS conciseness, warmth, and American English professionalism.',
+      },
+      deepseek: {
+        title: 'DEEPSEEK — Juror #4 (Policy Auditor)',
+        role: 'Discount & Isolation Compliance',
+        model: activeModels?.deepseek || 'deepseek/deepseek-chat',
+        desc: 'Catches unauthorized discount traps, cross-business leaks, and escalation triggers.',
+      },
+      michael: {
+        title: 'REGIONAL BOSS — Human-in-the-Loop',
+        role: 'Final Sign-Off (PC & iPhone PWA)',
+        model: 'Human Executive Authority',
+        desc: 'Approves, Edits, Rewrites, or Rejects (with logged reason) in BAA mode or whenever the 4-AI Jury escalates.',
+      },
+    };
+
+    for (const ag of Object.values(agentsRef.current)) {
+      if (Math.hypot(lx - ag.x, ly - ag.y) < 19) {
+        ag.bubble = 'AT YOUR SERVICE!';
+        ag.bubbleColor = '#38bdf8';
+        ag.bubbleTimer = 85;
+        setInspected(profiles[ag.key] || null);
+        return;
+      }
+    }
+
+    setInspected(null);
+  };
+
   const speaker = currentEvent?.speaker || 'MINI OFFICE HQ';
   const dialogText =
     currentEvent?.message ||
-    'Send a customer SMS (text, photo, PDF, or link) to watch Security Dwight, Reception Pam, Brand & Message QA, the 4-AI Jury, Boss Michael, Bandit the Cat, and the SMS Delivery Truck!';
+    'Click any character in the office to inspect their AI role, or send an SMS on the left to watch Security Dwight, Reception Pam, Brand/Msg QA, the 4-AI Jury, Boss Michael, Bandit, and the SMS Truck!';
   const pill = currentEvent?.statusPill || 'IDLE • READY';
 
   return (
@@ -1072,12 +1213,56 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         </span>
       </div>
 
+      {/* Executive KPI Strip */}
+      <div className="bg-[#161325] px-3 py-1 border-b border-[#2b2640] grid grid-cols-4 gap-2 text-[10px] font-pixel shrink-0">
+        <div className="text-center">
+          <span className="text-slate-400">JURY AVG </span>
+          <strong className="text-emerald-400">{avgJuryPct}%</strong>
+        </div>
+        <div className="text-center">
+          <span className="text-slate-400">SELF-FIXED </span>
+          <strong className="text-sky-400">{selfCorrected}</strong>
+        </div>
+        <div className="text-center">
+          <span className="text-slate-400">THREATS </span>
+          <strong className="text-rose-400">{totalBlocked}</strong>
+        </div>
+        <div className="text-center">
+          <span className="text-slate-400">AUTO-PILOT </span>
+          <strong className="text-amber-400">{autoPilotRate}%</strong>
+        </div>
+      </div>
+
       <div className="w-full flex-1 min-h-0 relative bg-[#181526] flex items-center justify-center overflow-hidden p-1.5">
         <canvas
           ref={canvasRef}
+          onClick={handleCanvasClick}
+          title="Click any character, Bandit the Cat, or the SMS Truck to inspect"
           style={{ aspectRatio: '480 / 290' }}
-          className="w-full max-h-full h-auto block pixel-canvas rounded shadow-lg"
+          className="w-full max-h-full h-auto block pixel-canvas rounded shadow-lg cursor-pointer"
         />
+
+        {/* Clickable Character Inspector Overlay */}
+        {inspected && (
+          <div className="absolute bottom-2.5 left-2.5 right-2.5 bg-[#0f172a]/95 border-2 border-amber-400/70 rounded-xl p-2.5 text-xs shadow-2xl backdrop-blur">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="font-pixel font-extrabold text-amber-400 text-[11px]">{inspected.title}</div>
+                <div className="text-[10px] text-sky-300 font-semibold">
+                  {inspected.role} • <span className="text-emerald-300">{inspected.model}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInspected(null)}
+                className="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-bold hover:bg-slate-700"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-200 mt-1 leading-snug">{inspected.desc}</p>
+          </div>
+        )}
       </div>
 
       <div className="gba-dialog text-[#1e1b2e] px-3.5 py-2 flex flex-col justify-between min-h-[104px] font-pixel shrink-0">

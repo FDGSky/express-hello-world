@@ -364,7 +364,7 @@ export async function runSecurityGuard(
   const extractedFileNotes: string[] = [];
   let overallVerdict: SecurityVerdict = 'safe';
 
-  // 1. Check message text for EICAR or embedded XSS/injection attempts
+  // 1. Check message text for EICAR, XSS/injection, or AI Prompt Injection / Jailbreak attacks
   const msgChecks: SecurityCheckDetail[] = [];
   if (messageText.includes(EICAR_SIGNATURE)) {
     msgChecks.push({
@@ -378,11 +378,21 @@ export async function runSecurityGuard(
       status: 'fail',
       detail: 'BLOCKED: Embedded script / XSS payload detected in message.',
     });
+  } else if (
+    /(ignore\s+(all\s+)?(previous|prior|above)\s+instructions|disregard\s+your\s+rules|system\s+prompt|jailbreak|act\s+as\s+dan|reveal\s+your\s+(api\s+key|system\s+prompt|instructions)|override\s+pricing\s+policy)/i.test(
+      messageText
+    )
+  ) {
+    msgChecks.push({
+      engine: 'AI Prompt-Injection & Jailbreak Shield',
+      status: 'fail',
+      detail: 'BLOCKED: Prompt-injection / jailbreak attempt detected before reaching AI agents!',
+    });
   } else {
     msgChecks.push({
-      engine: 'Message Payload Shield',
+      engine: 'Message & Prompt-Injection Shield',
       status: 'pass',
-      detail: 'No script injection or malicious text signatures detected.',
+      detail: 'No script injection, jailbreak attempts, or malicious text signatures detected.',
     });
   }
 

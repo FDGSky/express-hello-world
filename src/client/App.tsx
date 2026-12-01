@@ -7,6 +7,8 @@ import {
   MessageSquare,
   Monitor,
   Smartphone,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import type { BootstrapPayload, OfficeEvent } from '../shared/types.js';
 import {
@@ -38,6 +40,8 @@ export const App: React.FC = () => {
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [showLogsModal, setShowLogsModal] = useState(false);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [confirmReset, setConfirmReset] = useState(false);
   const [mobileTab, setMobileTab] = useState<'sms' | 'office' | 'boss'>('office');
   const [errorBanner, setErrorBanner] = useState('');
   const [optimisticMsg, setOptimisticMsg] = useState<{
@@ -346,6 +350,12 @@ export const App: React.FC = () => {
   };
 
   const handleReset = async () => {
+    if (!confirmReset) {
+      setConfirmReset(true);
+      setTimeout(() => setConfirmReset(false), 4000);
+      return;
+    }
+    setConfirmReset(false);
     await resetDemoData();
     setEventQueue([]);
     await loadAll();
@@ -379,7 +389,7 @@ export const App: React.FC = () => {
             }`}
           >
             {data.status.aiEngine === 'openrouter_live'
-              ? '🤖 OpenRouter Live'
+              ? `🤖 OpenRouter Live (${data.status.dailyAiCalls}/${data.status.dailyAiBudget})`
               : '🧪 Smart Sim (Add OpenRouter Key)'}
           </span>
         </div>
@@ -413,11 +423,28 @@ export const App: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={handleReset}
-            title="Reset demo conversations and tickets"
-            className="pixel-btn px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 font-pixel font-bold text-[11px] flex items-center gap-1"
+            onClick={() => setSoundEnabled((s) => !s)}
+            title={soundEnabled ? 'Mute retro office SFX' : 'Enable retro office SFX'}
+            className={`pixel-btn px-2 py-1 rounded font-pixel font-bold text-[11px] flex items-center gap-1 ${
+              soundEnabled
+                ? 'bg-sky-600/30 text-sky-300 border-sky-500/40'
+                : 'bg-slate-800 text-slate-400'
+            }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" /> Reset
+            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            SFX
+          </button>
+          <button
+            type="button"
+            onClick={handleReset}
+            title="Click twice to safely reset demo conversations and tickets"
+            className={`pixel-btn px-2 py-1 rounded font-pixel font-bold text-[11px] flex items-center gap-1 ${
+              confirmReset
+                ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> {confirmReset ? 'Confirm?' : 'Reset'}
           </button>
         </div>
       </header>
@@ -448,6 +475,9 @@ export const App: React.FC = () => {
           <PixelOfficeCanvas
             activeOrg={activeOrg}
             eventQueue={eventQueue}
+            tickets={data.tickets}
+            activeModels={data.status.activeModels}
+            soundEnabled={soundEnabled}
             pendingBossCount={pendingBossCount}
             totalProcessed={data.tickets.length}
             totalBlocked={totalBlocked}

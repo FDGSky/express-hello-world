@@ -158,6 +158,13 @@ export interface SystemStatus {
   accessGateEnabled: boolean;
   dailyAiCalls: number;
   dailyAiBudget: number;
+  activeModels: {
+    support: string;
+    claude: string;
+    gemini: string;
+    gpt: string;
+    deepseek: string;
+  };
   timezone: 'America/New_York (EST UTC-5)';
   currency: 'USD';
 }

@@ -27,6 +27,7 @@ async function getSystemStatus(): Promise<SystemStatus> {
     accessGateEnabled: Boolean(process.env.DEMO_ACCESS_CODE?.trim()),
     dailyAiCalls: ai.dailyAiCalls,
     dailyAiBudget: ai.dailyAiBudget,
+    activeModels: ai.activeModels,
     timezone: 'America/New_York (EST UTC-5)',
     currency: 'USD',
   };

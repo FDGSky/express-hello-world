@@ -15,13 +15,24 @@ interface OpenRouterMessageContent {
 
 let cachedDailyCalls = 0;
 
+export function getActiveModels() {
+  return {
+    support: process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini',
+    claude: process.env.MODEL_JURY_CLAUDE || 'anthropic/claude-haiku-5.5',
+    gemini: process.env.MODEL_JURY_GEMINI || 'google/gemini-3.8-flash',
+    gpt: process.env.MODEL_JURY_GPT || 'openai/gpt-4o-mini',
+    deepseek: process.env.MODEL_JURY_DEEPSEEK || 'deepseek/deepseek-chat',
+  };
+}
+
 export async function getAiUsageStats() {
   cachedDailyCalls = await store.getDailyAiCalls();
-  const budget = Number(process.env.DAILY_AI_BUDGET_CALLS || 200);
+  const budget = Number(process.env.DAILY_AI_BUDGET_CALLS || 600);
   return {
     dailyAiCalls: cachedDailyCalls,
     dailyAiBudget: budget,
     liveOpenRouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
+    activeModels: getActiveModels(),
   };
 }
 
