@@ -513,10 +513,22 @@ export async function runSecurityGuard(
       previewDataUrl = `data:${magic.type};base64,${file.buffer.toString('base64')}`;
       extractedFileNotes.push(`[Safe Image Attached: ${file.originalname}, ${magic.type}, ${(file.size / 1024).toFixed(1)} KB]`);
     } else if (summary.verdict !== 'blocked') {
-      const snippet = magic.isPdf
-        ? `[Safe PDF Document Attached: ${file.originalname}, ${(file.size / 1024).toFixed(1)} KB]`
-        : `[Safe File Attached: ${file.originalname}] Content excerpt: ${textSample.slice(0, 400).replace(/\s+/g, ' ')}`;
-      extractedFileNotes.push(snippet);
+      if (magic.isPdf) {
+        const rawPdf = file.buffer.subarray(0, 65536).toString('latin1');
+        const textRuns = (rawPdf.match(/\(([^()]{3,120})\)/g) || [])
+          .map((s) => s.slice(1, -1).replace(/\\[rn]/g, ' ').replace(/[^\x20-\x7E]/g, ''))
+          .filter((s) => /[a-zA-Z]{2,}/.test(s))
+          .slice(0, 25)
+          .join(' ');
+        extractedFileNotes.push(
+          textRuns
+            ? `[Safe PDF Document: ${file.originalname}] Extracted text: ${textRuns.slice(0, 500)}`
+            : `[Safe PDF Document Attached: ${file.originalname}, ${(file.size / 1024).toFixed(1)} KB]`
+        );
+      } else {
+        const snippet = `[Safe File Attached: ${file.originalname}] Content excerpt: ${textSample.slice(0, 500).replace(/\s+/g, ' ')}`;
+        extractedFileNotes.push(snippet);
+      }
     }
 
     attachments.push({

@@ -81,6 +81,13 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS daily_metrics (
+  day TEXT PRIMARY KEY,
+  ai_calls INTEGER NOT NULL DEFAULT 0
+);
+
+ALTER TABLE chat_messages ADD COLUMN IF NOT EXISTS customer_phone TEXT NOT NULL DEFAULT '+1 (305) 555-0184';
+
 CREATE INDEX IF NOT EXISTS idx_messages_org_created ON chat_messages (org_slug, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_tickets_status_created ON approval_tickets (status, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);

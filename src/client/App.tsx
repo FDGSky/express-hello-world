@@ -32,6 +32,7 @@ export const App: React.FC = () => {
 
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [activeOrgSlug, setActiveOrgSlug] = useState<'cleaning' | 'real_estate'>('cleaning');
+  const [activeCustomerPhone, setActiveCustomerPhone] = useState<string>('+1 (305) 555-0184');
   const [eventQueue, setEventQueue] = useState<OfficeEvent[]>([]);
   const [sending, setSending] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
@@ -41,6 +42,7 @@ export const App: React.FC = () => {
   const [errorBanner, setErrorBanner] = useState('');
   const [optimisticMsg, setOptimisticMsg] = useState<{
     orgSlug: 'real_estate' | 'cleaning';
+    customerPhone: string;
     text: string;
     fileNames: string[];
   } | null>(null);
@@ -50,8 +52,10 @@ export const App: React.FC = () => {
       const payload = await fetchBootstrap();
       setData(payload);
       setErrorBanner('');
+      return payload;
     } catch (err) {
       setErrorBanner((err as Error).message);
+      return null;
     }
   }, []);
 
@@ -155,112 +159,127 @@ export const App: React.FC = () => {
     setErrorBanner('');
     setOptimisticMsg({
       orgSlug: params.orgSlug,
+      customerPhone: params.customerPhone,
       text: params.messageText || `[Sent ${params.files.length} attachment(s)]`,
       fileNames: params.files.map((f) => f.name),
     });
     try {
-      const { ticket } = await sendCustomerSms(params);
-      // Guarantee full visual choreography even if SSE was buffered by a proxy
+      const { ticket: queued } = await sendCustomerSms(params);
+      // Poll gently until background pipeline finishes (immune to HTTP timeouts & SSE buffering)
+      let finishedTicket = queued;
+      for (let i = 0; i < 30; i++) {
+        await new Promise((r) => setTimeout(r, 1200));
+        const latest = await loadAll();
+        const found = latest?.tickets.find((t) => t.id === queued.id);
+        if (found && found.status !== 'processing') {
+          finishedTicket = found;
+          break;
+        }
+      }
+
+      // Guarantee full visual choreography even if SSE was buffered
       setEventQueue((prev) => {
-        const alreadyHas = prev.some((e) => e.ticketCode === ticket.ticketCode);
+        const alreadyHas = prev.some((e) => e.ticketCode === finishedTicket.ticketCode);
         if (alreadyHas) return prev;
         const synthetic: OfficeEvent[] = [
           {
-            id: `syn_1_${ticket.id}`,
+            id: `syn_1_${finishedTicket.id}`,
             stage: 'incoming_sms',
-            ticketCode: ticket.ticketCode,
-            orgSlug: ticket.orgSlug,
+            ticketCode: finishedTicket.ticketCode,
+            orgSlug: finishedTicket.orgSlug,
             speaker: 'INCOMING SMS GATEWAY',
-            message: `New SMS for ${ticket.orgName} arrived at the door!`,
-            statusPill: `${ticket.ticketCode} • INCOMING`,
+            message: `New SMS for ${finishedTicket.orgName} arrived at the door!`,
+            statusPill: `${finishedTicket.ticketCode} • INCOMING`,
             timestamp: new Date().toISOString(),
           },
           {
-            id: `syn_2_${ticket.id}`,
+            id: `syn_2_${finishedTicket.id}`,
             stage: 'security_scanning',
-            ticketCode: ticket.ticketCode,
-            orgSlug: ticket.orgSlug,
+            ticketCode: finishedTicket.ticketCode,
+            orgSlug: finishedTicket.orgSlug,
             speaker: 'SECURITY DESK (DWIGHT)',
             message: 'Scanning message, links, and files with Magic Bytes, URLhaus & VirusTotal...',
-            statusPill: `${ticket.ticketCode} • SCANNING`,
+            statusPill: `${finishedTicket.ticketCode} • SCANNING`,
             timestamp: new Date().toISOString(),
           },
         ];
-        if (ticket.status === 'quarantined') {
+        if (finishedTicket.status === 'quarantined') {
           synthetic.push({
-            id: `syn_3_${ticket.id}`,
+            id: `syn_3_${finishedTicket.id}`,
             stage: 'security_blocked',
-            ticketCode: ticket.ticketCode,
-            orgSlug: ticket.orgSlug,
+            ticketCode: finishedTicket.ticketCode,
+            orgSlug: finishedTicket.orgSlug,
             speaker: 'SECURITY DESK — RED ALERT!',
-            message: ticket.escalationReasons[0] || 'Threat quarantined before reaching AI agents!',
-            statusPill: `${ticket.ticketCode} • BLOCKED`,
+            message: finishedTicket.escalationReasons[0] || 'Threat quarantined before reaching AI agents!',
+            statusPill: `${finishedTicket.ticketCode} • BLOCKED`,
             timestamp: new Date().toISOString(),
           });
         } else {
           synthetic.push(
             {
-              id: `syn_3_${ticket.id}`,
+              id: `syn_3_${finishedTicket.id}`,
               stage: 'security_passed',
-              ticketCode: ticket.ticketCode,
-              orgSlug: ticket.orgSlug,
+              ticketCode: finishedTicket.ticketCode,
+              orgSlug: finishedTicket.orgSlug,
               speaker: 'SECURITY DESK (DWIGHT)',
               message: 'Scan cleared! Handing verified folder to Reception Pam.',
-              statusPill: `${ticket.ticketCode} • SAFE`,
+              statusPill: `${finishedTicket.ticketCode} • SAFE`,
               timestamp: new Date().toISOString(),
             },
             {
-              id: `syn_4_${ticket.id}`,
+              id: `syn_4_${finishedTicket.id}`,
               stage: 'agent_drafting',
-              ticketCode: ticket.ticketCode,
-              orgSlug: ticket.orgSlug,
+              ticketCode: finishedTicket.ticketCode,
+              orgSlug: finishedTicket.orgSlug,
               speaker: 'RECEPTION (PAM) → QA DESKS',
-              message: `Checking ${ticket.orgName} DB & EST Calendar, drafting reply and passing to Brand/Msg QA.`,
-              statusPill: `${ticket.ticketCode} • DRAFT + QA`,
+              message: `Checking ${finishedTicket.orgName} DB & EST Calendar, drafting reply and passing to Brand/Msg QA.`,
+              statusPill: `${finishedTicket.ticketCode} • DRAFT + QA`,
               timestamp: new Date().toISOString(),
             },
             {
-              id: `syn_5_${ticket.id}`,
+              id: `syn_5_${finishedTicket.id}`,
               stage: 'jury_deliberating',
-              ticketCode: ticket.ticketCode,
-              orgSlug: ticket.orgSlug,
+              ticketCode: finishedTicket.ticketCode,
+              orgSlug: finishedTicket.orgSlug,
               speaker: 'CONFERENCE ROOM — 4-AI JURY',
               message: 'Claude, Gemini, GPT & DeepSeek are deliberating on Brand & Context coherence...',
-              statusPill: `${ticket.ticketCode} • 4-AI JURY`,
-              jurorVotes: ticket.juryVerdicts,
+              statusPill: `${finishedTicket.ticketCode} • 4-AI JURY`,
+              jurorVotes: finishedTicket.juryVerdicts,
               timestamp: new Date().toISOString(),
             }
           );
-          if (ticket.attempts > 1) {
+          if (finishedTicket.attempts > 1) {
             synthetic.push({
-              id: `syn_5b_${ticket.id}`,
+              id: `syn_5b_${finishedTicket.id}`,
               stage: 'jury_rewrite',
-              ticketCode: ticket.ticketCode,
-              orgSlug: ticket.orgSlug,
+              ticketCode: finishedTicket.ticketCode,
+              orgSlug: finishedTicket.orgSlug,
               speaker: 'JURY → RECEPTION AUTO-REWRITE',
               message: 'Jury requested an improvement; Reception Pam rewrote the draft and re-audited!',
-              statusPill: `${ticket.ticketCode} • SELF-CORRECT`,
+              statusPill: `${finishedTicket.ticketCode} • SELF-CORRECT`,
               timestamp: new Date().toISOString(),
             });
           }
           synthetic.push({
-            id: `syn_6_${ticket.id}`,
-            stage: ticket.status === 'auto_sent' ? 'auto_sent' : 'boss_pending',
-            ticketCode: ticket.ticketCode,
-            orgSlug: ticket.orgSlug,
-            speaker: ticket.status === 'auto_sent' ? 'AUTO-PILOT → SMS TRUCK' : 'BOSS CORNER OFFICE',
+            id: `syn_6_${finishedTicket.id}`,
+            stage: finishedTicket.status === 'auto_sent' ? 'auto_sent' : 'boss_pending',
+            ticketCode: finishedTicket.ticketCode,
+            orgSlug: finishedTicket.orgSlug,
+            speaker: finishedTicket.status === 'auto_sent' ? 'AUTO-PILOT → SMS TRUCK' : 'BOSS CORNER OFFICE',
             message:
-              ticket.status === 'auto_sent'
-                ? `Unanimous Jury approval (${ticket.avgOverallScore}/100)! Loading papers into SMS Express Truck.`
-                : `Delivered to Boss desk for manual approval (${ticket.avgOverallScore}/100 Jury score).`,
-            statusPill: ticket.status === 'auto_sent' ? `${ticket.ticketCode} • SHIPPED` : `${ticket.ticketCode} • BOSS QUEUE`,
-            jurorVotes: ticket.juryVerdicts,
+              finishedTicket.status === 'auto_sent'
+                ? `Unanimous Jury approval (${finishedTicket.avgOverallScore}/100)! Loading papers into SMS Express Truck.`
+                : `Delivered to Boss desk for manual approval (${finishedTicket.avgOverallScore}/100 Jury score).`,
+            statusPill:
+              finishedTicket.status === 'auto_sent'
+                ? `${finishedTicket.ticketCode} • SHIPPED`
+                : `${finishedTicket.ticketCode} • BOSS QUEUE`,
+            jurorVotes: finishedTicket.juryVerdicts,
             timestamp: new Date().toISOString(),
           });
         }
         return [...prev.slice(-16), ...synthetic];
       });
-      await loadAll();
     } catch (err) {
       setErrorBanner((err as Error).message);
     } finally {
@@ -408,6 +427,8 @@ export const App: React.FC = () => {
             organizations={data.organizations}
             activeOrg={activeOrg}
             onSelectOrg={setActiveOrgSlug}
+            activeCustomerPhone={activeCustomerPhone}
+            onSelectPhone={setActiveCustomerPhone}
             messages={data.messages}
             optimisticMsg={optimisticMsg}
             sending={sending}

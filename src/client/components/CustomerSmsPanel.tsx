@@ -3,13 +3,22 @@ import { Paperclip, Send, ShieldAlert, Sparkles, X, FileText, Image as ImageIcon
 import type { ChatMessage, Organization } from '../../shared/types.js';
 import { formatEstTime } from '../api.js';
 
+const DEMO_CLIENTS = [
+  { name: 'Alex Rivera', phone: '+1 (305) 555-0184' },
+  { name: 'Maria Gomez', phone: '+1 (305) 555-0199' },
+  { name: 'David Chen', phone: '+1 (786) 555-0132' },
+];
+
 interface CustomerSmsPanelProps {
   organizations: Organization[];
   activeOrg: Organization;
   onSelectOrg: (slug: 'real_estate' | 'cleaning') => void;
+  activeCustomerPhone: string;
+  onSelectPhone: (phone: string) => void;
   messages: ChatMessage[];
   optimisticMsg?: {
     orgSlug: 'real_estate' | 'cleaning';
+    customerPhone: string;
     text: string;
     fileNames: string[];
   } | null;
@@ -27,18 +36,22 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
   organizations,
   activeOrg,
   onSelectOrg,
+  activeCustomerPhone,
+  onSelectPhone,
   messages,
   optimisticMsg,
   sending,
   onSend,
 }) => {
   const [inputText, setInputText] = useState('');
-  const [customerName, setCustomerName] = useState('Alex Rivera');
   const [files, setFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
-  const orgMessages = messages.filter((m) => m.orgSlug === activeOrg.slug);
+  const activeClient = DEMO_CLIENTS.find((c) => c.phone === activeCustomerPhone) || DEMO_CLIENTS[0];
+  const orgMessages = messages.filter(
+    (m) => m.orgSlug === activeOrg.slug && (m.customerPhone || '+1 (305) 555-0184') === activeCustomerPhone
+  );
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -53,8 +66,8 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
     setFiles([]);
     await onSend({
       orgSlug: activeOrg.slug,
-      customerName,
-      customerPhone: '+1 (305) 555-0184',
+      customerName: activeClient.name,
+      customerPhone: activeCustomerPhone,
       messageText: textToSend,
       files: filesToSend,
     });
@@ -158,24 +171,28 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           ))}
         </select>
 
-        {/* Customer Name & Mode Pill */}
+        {/* Customer Thread Switcher & Mode Pill */}
         <div className="flex items-center justify-between gap-2 text-[11px]">
-          <input
-            type="text"
-            value={customerName}
-            onChange={(e) => setCustomerName(e.target.value)}
-            aria-label="Customer Name"
-            className="bg-[#0d1420] border border-slate-700 rounded px-2 py-1 text-slate-200 text-[11px] w-36 focus:outline-none focus:border-sky-500"
-            placeholder="Customer name"
-          />
+          <select
+            value={activeCustomerPhone}
+            onChange={(e) => onSelectPhone(e.target.value)}
+            aria-label="Customer Phone Thread"
+            className="bg-[#0d1420] border border-slate-700 rounded px-2 py-1 text-slate-200 text-[11px] flex-1 min-w-0 focus:outline-none focus:border-sky-500"
+          >
+            {DEMO_CLIENTS.map((c) => (
+              <option key={c.phone} value={c.phone}>
+                👤 {c.name} ({c.phone})
+              </option>
+            ))}
+          </select>
           <span
-            className={`px-2 py-0.5 rounded font-bold text-[10px] ${
+            className={`px-2 py-0.5 rounded font-bold text-[10px] shrink-0 ${
               activeOrg.approvalMode === 'baa'
                 ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
                 : 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
             }`}
           >
-            {activeOrg.approvalMode === 'baa' ? 'BAA: Boss Approves All' : 'Auto-Pilot Active'}
+            {activeOrg.approvalMode === 'baa' ? 'BAA' : 'Auto-Pilot'}
           </span>
         </div>
 
@@ -282,7 +299,14 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             </div>
           );
         })}
-        {optimisticMsg && optimisticMsg.orgSlug === activeOrg.slug && (
+        {orgMessages.length === 0 && !optimisticMsg && (
+          <div className="self-center text-center text-slate-400 py-8 px-3 text-[11px]">
+            New SMS thread with <strong>{activeClient.name}</strong> ({activeCustomerPhone}). Send a message below to start!
+          </div>
+        )}
+        {optimisticMsg &&
+          optimisticMsg.orgSlug === activeOrg.slug &&
+          optimisticMsg.customerPhone === activeCustomerPhone && (
           <div className="self-end max-w-[88%] rounded-2xl rounded-br-sm bg-sky-600/85 text-white px-3 py-2 shadow space-y-1">
             {optimisticMsg.fileNames.length > 0 && (
               <div className="text-[10px] text-sky-100 font-semibold">

@@ -9,6 +9,7 @@ import { store } from '../db/store.js';
 import { sseHub } from './sse.js';
 import { runSecurityGuard, type UploadedFileInput } from './securityGuard.js';
 import { generateSupportDraft, runFourModelJury } from './openrouter.js';
+import { notifyBossPendingTicket, sendTwilioSms } from './twilioOutbound.js';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -54,27 +55,20 @@ async function logAudit(
   });
 }
 
-export async function processIncomingCustomerMessage(params: {
+export async function createInitialTicket(params: {
   orgSlug: 'real_estate' | 'cleaning';
   customerName: string;
   customerPhone: string;
   messageText: string;
   channel: 'sms_sim' | 'twilio_sms';
-  files: UploadedFileInput[];
 }): Promise<ApprovalTicket> {
   const org = await store.getOrganizationBySlug(params.orgSlug);
-  const otherSlug = params.orgSlug === 'cleaning' ? 'real_estate' : 'cleaning';
-  const otherOrg = await store.getOrganizationBySlug(otherSlug);
-
-  if (!org || !otherOrg) {
-    throw new Error(`Organization not found: ${params.orgSlug}`);
-  }
+  if (!org) throw new Error(`Organization not found: ${params.orgSlug}`);
 
   const ticketId = `tkt_${crypto.randomUUID().slice(0, 10)}`;
   const ticketCode = await store.nextTicketCode();
   const now = new Date().toISOString();
 
-  // Save initial ticket
   const ticket: ApprovalTicket = {
     id: ticketId,
     ticketCode,
@@ -82,7 +76,7 @@ export async function processIncomingCustomerMessage(params: {
     orgSlug: org.slug,
     orgName: org.name,
     customerName: params.customerName || 'SMS Client',
-    customerPhone: params.customerPhone || '+1 (305) 555-0199',
+    customerPhone: params.customerPhone || '+1 (305) 555-0184',
     channel: params.channel,
     incomingText: params.messageText,
     attachments: [],
@@ -103,6 +97,40 @@ export async function processIncomingCustomerMessage(params: {
     resolvedAt: null,
   };
   await store.upsertTicket(ticket);
+  return ticket;
+}
+
+export async function processIncomingCustomerMessage(params: {
+  orgSlug: 'real_estate' | 'cleaning';
+  customerName: string;
+  customerPhone: string;
+  messageText: string;
+  channel: 'sms_sim' | 'twilio_sms';
+  files: UploadedFileInput[];
+  existingTicket?: ApprovalTicket;
+}): Promise<ApprovalTicket> {
+  const org = await store.getOrganizationBySlug(params.orgSlug);
+  const otherSlug = params.orgSlug === 'cleaning' ? 'real_estate' : 'cleaning';
+  const otherOrg = await store.getOrganizationBySlug(otherSlug);
+
+  if (!org || !otherOrg) {
+    throw new Error(`Organization not found: ${params.orgSlug}`);
+  }
+
+  const ticket =
+    params.existingTicket ??
+    (await createInitialTicket({
+      orgSlug: params.orgSlug,
+      customerName: params.customerName,
+      customerPhone: params.customerPhone,
+      messageText: params.messageText,
+      channel: params.channel,
+    }));
+
+  const ticketId = ticket.id;
+  const ticketCode = ticket.ticketCode;
+  const now = ticket.createdAt;
+  const customerPhone = ticket.customerPhone;
 
   // Stage 0: Incoming SMS
   emitOfficeEvent(
@@ -136,6 +164,7 @@ export async function processIncomingCustomerMessage(params: {
     id: `msg_${crypto.randomUUID().slice(0, 10)}`,
     organizationId: org.id,
     orgSlug: org.slug,
+    customerPhone,
     ticketId,
     sender: 'customer',
     text: params.messageText,
@@ -144,7 +173,7 @@ export async function processIncomingCustomerMessage(params: {
   };
   await store.addMessage(customerMsg);
 
-  await sleep(500);
+  await sleep(450);
 
   if (security.overallVerdict === 'blocked') {
     ticket.status = 'quarantined';
@@ -170,6 +199,7 @@ export async function processIncomingCustomerMessage(params: {
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       organizationId: org.id,
       orgSlug: org.slug,
+      customerPhone,
       ticketId,
       sender: 'system',
       text: `Security Shield Blocked Attachment/Link: ${blockReason}`,
@@ -200,9 +230,9 @@ export async function processIncomingCustomerMessage(params: {
   );
   await sleep(450);
 
-  // Fetch recent conversation history for multi-turn chat coherence
+  // Fetch recent conversation history for this specific customer phone thread
   const priorMessages = (await store.getMessages(org.slug))
-    .filter((m) => m.sender !== 'system')
+    .filter((m) => m.sender !== 'system' && (m.customerPhone || '+1 (305) 555-0184') === customerPhone)
     .slice(-6)
     .map((m) => ({ sender: m.sender, text: m.text }));
 
@@ -327,7 +357,7 @@ export async function processIncomingCustomerMessage(params: {
     reasons.length > 0 ? 'warn' : 'success'
   );
 
-  await sleep(550);
+  await sleep(450);
 
   // Stage 4: Auto-Pilot vs Boss Corner Office (HITL)
   const shouldAutoSend = org.approvalMode === 'auto_pilot' && reasons.length === 0;
@@ -342,6 +372,7 @@ export async function processIncomingCustomerMessage(params: {
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       organizationId: org.id,
       orgSlug: org.slug,
+      customerPhone,
       ticketId,
       sender: 'agent',
       text: ticket.finalReply,
@@ -363,6 +394,7 @@ export async function processIncomingCustomerMessage(params: {
   } else {
     ticket.status = 'pending_boss';
     await store.upsertTicket(ticket);
+    void notifyBossPendingTicket(ticket);
 
     emitOfficeEvent(
       'boss_pending',
@@ -467,6 +499,7 @@ export async function resolveBossDecision(params: {
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       organizationId: org.id,
       orgSlug: org.slug,
+      customerPhone: ticket.customerPhone,
       ticketId: ticket.id,
       sender: 'system',
       text: `Ticket ${ticket.ticketCode} was held/rejected by the Regional Boss.`,
@@ -498,10 +531,20 @@ export async function resolveBossDecision(params: {
   ticket.resolvedAt = new Date().toISOString();
   await store.upsertTicket(ticket);
 
+  if (ticket.channel === 'twilio_sms') {
+    const twilioRes = await sendTwilioSms({
+      to: ticket.customerPhone,
+      fromOrgSlug: ticket.orgSlug,
+      body: finalText,
+    });
+    await logAudit(org.id, ticket.ticketCode, 'Twilio Outbound', twilioRes.sent ? 'SMS_SENT' : 'SMS_SKIPPED', twilioRes.detail, twilioRes.sent ? 'success' : 'warn');
+  }
+
   await store.addMessage({
     id: `msg_${crypto.randomUUID().slice(0, 10)}`,
     organizationId: org.id,
     orgSlug: org.slug,
+    customerPhone: ticket.customerPhone,
     ticketId: ticket.id,
     sender: 'agent',
     text: finalText,

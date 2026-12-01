@@ -3,7 +3,7 @@ import multer from 'multer';
 import { z } from 'zod';
 import { store } from '../db/store.js';
 import { sseHub } from '../services/sse.js';
-import { processIncomingCustomerMessage, resolveBossDecision } from '../services/pipeline.js';
+import { createInitialTicket, processIncomingCustomerMessage, resolveBossDecision } from '../services/pipeline.js';
 import { getAiUsageStats } from '../services/openrouter.js';
 import type { BootstrapPayload, SystemStatus } from '../../shared/types.js';
 
@@ -17,8 +17,8 @@ const upload = multer({
 
 export const apiRouter = Router();
 
-function getSystemStatus(): SystemStatus {
-  const ai = getAiUsageStats();
+async function getSystemStatus(): Promise<SystemStatus> {
+  const ai = await getAiUsageStats();
   return {
     database: store.isNeonConnected ? 'neon_connected' : 'memory_fallback',
     aiEngine: ai.liveOpenRouter ? 'openrouter_live' : 'smart_simulation',
@@ -75,23 +75,24 @@ apiRouter.use((req, res, next) => {
   next();
 });
 
-apiRouter.get('/health', (_req: Request, res: Response) => {
-  res.json({ status: 'ok', ...getSystemStatus() });
+apiRouter.get('/health', async (_req: Request, res: Response) => {
+  res.json({ status: 'ok', ...(await getSystemStatus()) });
 });
 
 apiRouter.get('/bootstrap', async (_req: Request, res: Response) => {
-  const [organizations, messages, tickets, auditLogs] = await Promise.all([
+  const [organizations, messages, tickets, auditLogs, status] = await Promise.all([
     store.getOrganizations(),
     store.getMessages(),
     store.getTickets(),
     store.getAuditLogs(),
+    getSystemStatus(),
   ]);
   const payload: BootstrapPayload = {
     organizations,
     messages,
     tickets,
     auditLogs,
-    status: getSystemStatus(),
+    status,
   };
   res.json(payload);
 });
@@ -105,7 +106,7 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
     const orgSlug = req.body?.orgSlug === 'real_estate' ? 'real_estate' : 'cleaning';
     const messageText = String(req.body?.messageText || '').trim();
     const customerName = String(req.body?.customerName || 'SMS Client').trim();
-    const customerPhone = String(req.body?.customerPhone || '+1 (305) 555-0199').trim();
+    const customerPhone = String(req.body?.customerPhone || '+1 (305) 555-0184').trim();
     const uploadedFiles = ((req.files as Express.Multer.File[]) || []).map((f) => ({
       originalname: f.originalname,
       mimetype: f.mimetype,
@@ -118,19 +119,32 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
       return;
     }
 
-    const ticket = await processIncomingCustomerMessage({
+    const text = messageText || `[Sent ${uploadedFiles.length} attachment(s)]`;
+    const ticket = await createInitialTicket({
       orgSlug,
       customerName,
       customerPhone,
-      messageText: messageText || `[Sent ${uploadedFiles.length} attachment(s)]`,
+      messageText: text,
       channel: 'sms_sim',
-      files: uploadedFiles,
     });
 
-    res.status(201).json({ ticket });
+    // Run Security Guard -> Reception -> 4-AI Jury asynchronously to avoid HTTP timeouts
+    void processIncomingCustomerMessage({
+      orgSlug,
+      customerName,
+      customerPhone,
+      messageText: text,
+      channel: 'sms_sim',
+      files: uploadedFiles,
+      existingTicket: ticket,
+    }).catch((err) => {
+      console.error('[Pipeline Async Error]:', err);
+    });
+
+    res.status(202).json({ ticket });
   } catch (err) {
     console.error('[API] /messages/send error:', err);
-    res.status(500).json({ error: (err as Error).message || 'Failed to process message.' });
+    res.status(500).json({ error: (err as Error).message || 'Failed to queue message.' });
   }
 });
 

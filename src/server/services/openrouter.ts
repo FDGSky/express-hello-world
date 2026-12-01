@@ -1,3 +1,4 @@
+import { store } from '../db/store.js';
 import type {
   AttachmentRecord,
   JurorId,
@@ -12,18 +13,13 @@ interface OpenRouterMessageContent {
   image_url?: { url: string };
 }
 
-let dailyAiCalls = 0;
-let lastResetDay = new Date().toISOString().slice(0, 10);
+let cachedDailyCalls = 0;
 
-export function getAiUsageStats() {
-  const today = new Date().toISOString().slice(0, 10);
-  if (today !== lastResetDay) {
-    dailyAiCalls = 0;
-    lastResetDay = today;
-  }
+export async function getAiUsageStats() {
+  cachedDailyCalls = await store.getDailyAiCalls();
   const budget = Number(process.env.DAILY_AI_BUDGET_CALLS || 200);
   return {
-    dailyAiCalls,
+    dailyAiCalls: cachedDailyCalls,
     dailyAiBudget: budget,
     liveOpenRouter: Boolean(process.env.OPENROUTER_API_KEY?.trim()),
   };
@@ -53,13 +49,13 @@ async function callOpenRouter(
   jsonMode = false
 ): Promise<string | null> {
   const apiKey = process.env.OPENROUTER_API_KEY?.trim();
-  const stats = getAiUsageStats();
+  const stats = await getAiUsageStats();
   if (!apiKey || stats.dailyAiCalls >= stats.dailyAiBudget) {
     return null;
   }
 
   const send = async (withJsonFormat: boolean): Promise<Response> => {
-    dailyAiCalls++;
+    cachedDailyCalls = await store.incrementDailyAiCalls(1);
     return fetch('https://openrouter.ai/api/v1/chat/completions', {
       method: 'POST',
       headers: {

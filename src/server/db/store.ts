@@ -202,14 +202,16 @@ class DataStore {
   }
 
   public async addMessage(msg: ChatMessage): Promise<ChatMessage> {
+    const phone = msg.customerPhone || '+1 (305) 555-0184';
     if (this.useNeon && this.pool) {
       await this.pool.query(
-        `INSERT INTO chat_messages (id, organization_id, org_slug, ticket_id, sender, text, attachments, badge, created_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9)`,
+        `INSERT INTO chat_messages (id, organization_id, org_slug, customer_phone, ticket_id, sender, text, attachments, badge, created_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10)`,
         [
           msg.id,
           msg.organizationId,
           msg.orgSlug,
+          phone,
           msg.ticketId ?? null,
           msg.sender,
           msg.text,
@@ -218,10 +220,39 @@ class DataStore {
           msg.createdAt,
         ]
       );
-      return msg;
+      return { ...msg, customerPhone: phone };
     }
-    this.memMessages.push(msg);
-    return msg;
+    this.memMessages.push({ ...msg, customerPhone: phone });
+    return { ...msg, customerPhone: phone };
+  }
+
+  private memDailyCalls: Record<string, number> = {};
+
+  public async getDailyAiCalls(): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.useNeon && this.pool) {
+      const { rows } = await this.pool.query(
+        'SELECT ai_calls FROM daily_metrics WHERE day = $1',
+        [today]
+      );
+      return rows[0] ? Number(rows[0].ai_calls) : 0;
+    }
+    return this.memDailyCalls[today] ?? 0;
+  }
+
+  public async incrementDailyAiCalls(delta = 1): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    if (this.useNeon && this.pool) {
+      const { rows } = await this.pool.query(
+        `INSERT INTO daily_metrics (day, ai_calls) VALUES ($1, $2)
+         ON CONFLICT (day) DO UPDATE SET ai_calls = daily_metrics.ai_calls + $2
+         RETURNING ai_calls`,
+        [today, delta]
+      );
+      return Number(rows[0].ai_calls);
+    }
+    this.memDailyCalls[today] = (this.memDailyCalls[today] ?? 0) + delta;
+    return this.memDailyCalls[today];
   }
 
   public async getTickets(): Promise<ApprovalTicket[]> {
@@ -380,6 +411,7 @@ function mapMessageRow(r: Record<string, unknown>): ChatMessage {
     id: String(r.id),
     organizationId: String(r.organization_id),
     orgSlug: r.org_slug as 'real_estate' | 'cleaning',
+    customerPhone: r.customer_phone ? String(r.customer_phone) : '+1 (305) 555-0184',
     ticketId: r.ticket_id ? String(r.ticket_id) : undefined,
     sender: r.sender as 'customer' | 'agent' | 'system',
     text: String(r.text),

@@ -104,6 +104,7 @@ export interface ChatMessage {
   id: string;
   organizationId: string;
   orgSlug: 'real_estate' | 'cleaning';
+  customerPhone?: string;
   ticketId?: string;
   sender: 'customer' | 'agent' | 'system';
   text: string;

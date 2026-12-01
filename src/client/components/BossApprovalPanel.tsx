@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { CheckCircle2, Edit3, RefreshCw, ShieldCheck, ShieldAlert, XCircle, Smartphone } from 'lucide-react';
+import { CheckCircle2, Download, Edit3, RefreshCw, ShieldCheck, ShieldAlert, XCircle, Smartphone } from 'lucide-react';
 import type { ApprovalTicket } from '../../shared/types.js';
 import { formatEstDateTime } from '../api.js';
 
@@ -45,6 +45,30 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
         ? tickets.filter((t) => t.status === 'rejected' || t.status === 'quarantined')
         : tickets;
 
+  const exportRejectedCsv = () => {
+    const rows = tickets
+      .filter((t) => t.status === 'rejected' || t.status === 'quarantined')
+      .map((t) => [
+        t.ticketCode,
+        t.orgName,
+        t.customerName,
+        t.customerPhone,
+        t.status,
+        (t.bossNote || t.escalationReasons[0] || '').replace(/"/g, '""'),
+        t.incomingText.replace(/"/g, '""'),
+        formatEstDateTime(t.createdAt),
+      ]);
+    const header = ['Ticket', 'Business', 'Customer', 'Phone', 'Status', 'Reason', 'IncomingSMS', 'TimestampEST'];
+    const csv = [header, ...rows].map((r) => r.map((c) => `"${c}"`).join(',')).join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rejected-chats-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-[540px] lg:min-h-[620px]">
       {/* Boss iPhone Header */}
@@ -63,9 +87,21 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
               </div>
             </div>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs">
-            {pendingCount} Pending
-          </span>
+          <div className="flex items-center gap-1.5">
+            {rejectedCount > 0 && (
+              <button
+                type="button"
+                onClick={exportRejectedCsv}
+                title="Export Rejected & Quarantined Chats to CSV"
+                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-rose-300 flex items-center gap-1"
+              >
+                <Download className="w-3 h-3" /> CSV
+              </button>
+            )}
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs">
+              {pendingCount} Pending
+            </span>
+          </div>
         </div>
 
         {/* 3 Tabs: Pending | Rejected Log | All */}
