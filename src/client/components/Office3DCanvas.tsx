@@ -25,13 +25,29 @@ interface InspectedEntity {
   hasCrmLink?: boolean;
 }
 
+type AvatarStyle =
+  | 'claude_orb'
+  | 'gemini_crystal'
+  | 'gpt_poly'
+  | 'deepseek_cube'
+  | 'manager_spire'
+  | 'pam_grid'
+  | 'meta_visor'
+  | 'kimi_dome'
+  | 'dwight_tactical'
+  | 'human_boss';
+
 interface Agent3D {
   key: string;
   label: string;
+  accentHex: string;
   group: THREE.Group;
-  head: THREE.Mesh;
+  headGroup: THREE.Group;
+  visorMat?: THREE.MeshStandardMaterial;
   leftLeg: THREE.Mesh;
   rightLeg: THREE.Mesh;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
   folderMesh: THREE.Mesh;
   homePos: THREE.Vector3;
   baseRotY: number;
@@ -47,6 +63,7 @@ interface Agent3D {
 interface ProjectedTag {
   key: string;
   label: string;
+  accentHex: string;
   x: number;
   y: number;
   sleeping: boolean;
@@ -58,22 +75,24 @@ interface ProjectedTag {
 const AMBIENT_QUIPS: Record<string, string[]> = {
   dwight: [
     'Bears. Beets. VirusTotal.',
-    'Eyes on the SMS door.',
+    'Eyes locked on the SMS door.',
     'Identity theft is NOT a joke!',
     'My stapler is safe in Jell-O.',
   ],
   pam: [
     'Click me for Customer CRM!',
-    'Neon DB & EST Calendar synced.',
+    'Neon DB & EST Calendar live!',
     'English & Español ready!',
     'Reception desk is spotless.',
   ],
-  claude: ['Brand voice: sharp.', 'Zero unapproved promises.', 'Claude Sonnet online.'],
+  brand_ver: ['Brand voice: 100% locked.', 'USD & EST checks active.'],
+  msg_ver: ['Thread memory synced.', 'Language auto-match ON.'],
+  claude: ['Brand voice: razor sharp.', 'Zero unapproved claims.', 'Claude Sonnet online.'],
   gemini: ['Checking chat history...', 'EST slots verified.', 'Multilingual context: ON.'],
-  gpt: ['Keeping SMS warm & crisp.', 'Tone check: 10/10.', 'Ready to review drafts!'],
+  gpt: ['Keeping SMS warm & crisp.', 'Tone check: 10/10.', 'Ready to audit drafts!'],
   deepseek: ['No cross-business leaks!', 'Discount caps locked.', 'Policy shield active.'],
   manager: ['Zzz... wake me for VIPs.', 'Zzz... saving GPT-5 tokens...', 'Zzz... $500K+ only...'],
-  michael: ['World’s Best Boss.', 'Coffee is hot. Ready!', 'Hit Approve or No Reply!'],
+  michael: ['World’s Best Boss.', 'Coffee is hot. Ready!', 'Approve, Edit, or No Reply!'],
   bandit: ['Purrr... 🐱', 'Meow! ♥', '*knocks pen off desk*'],
 };
 
@@ -112,7 +131,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   }>({
     group: null,
     tail: null,
-    target: new THREE.Vector3(-3.5, 0, -0.5),
+    target: new THREE.Vector3(-7.6, 0, -1.6),
     pauseTimer: 80,
     bubble: '',
     bubbleTimer: 0,
@@ -128,20 +147,27 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     state: 'parked',
     timer: 0,
   });
-  const beaconRef = useRef<{ light: THREE.PointLight | null; mesh: THREE.Mesh | null; timer: number; color: number }>({
+  const beaconRef = useRef<{
+    light: THREE.PointLight | null;
+    mesh: THREE.Mesh | null;
+    timer: number;
+    color: number;
+  }>({
     light: null,
     mesh: null,
     timer: 0,
     color: 0x22c55e,
   });
   const tableFolderRef = useRef<THREE.Mesh | null>(null);
+
+  // Wider, airy camera framing for the spacious 34 x 22 studio layout
   const cameraStateRef = useRef({
-    azimuth: 0.62,
-    polar: 0.92,
-    distance: 26,
-    targetAzimuth: 0.62,
-    targetPolar: 0.92,
-    targetDistance: 26,
+    azimuth: 0.48,
+    polar: 0.88,
+    distance: 35.5,
+    targetAzimuth: 0.48,
+    targetPolar: 0.88,
+    targetDistance: 35.5,
     dragging: false,
     lastX: 0,
     lastY: 0,
@@ -187,7 +213,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     pump();
   }, [eventQueue]);
 
-  // Choreography triggers in 3D world
+  // Choreography triggers across the spacious 34 x 22 3D office
   useEffect(() => {
     if (!currentEvent) return;
     const ag = agentsRef.current;
@@ -231,7 +257,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         sfx('sms');
         beaconRef.current.color = 0x38bdf8;
         beaconRef.current.timer = 120;
-        walk('dwight', [[-10.4, -3.9], [ag.dwight.homePos.x, ag.dwight.homePos.z]], folderHex);
+        walk('dwight', [[-15.2, -5.8], [ag.dwight.homePos.x, ag.dwight.homePos.z]], folderHex);
         setBubble('dwight', 'HALT! GRABBING SMS!', '#facc15', 160);
         break;
 
@@ -256,7 +282,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         beaconRef.current.color = 0x22c55e;
         beaconRef.current.timer = 90;
         setBubble('dwight', 'CLEAR! HANDING TO PAM', '#4ade80', 140);
-        walk('dwight', [[-5.6, -2.5], [-5.8, 2.4], [ag.dwight.homePos.x, ag.dwight.homePos.z]], folderHex);
+        walk(
+          'dwight',
+          [[-8.4, -4.4], [-8.4, 3.6], [ag.dwight.homePos.x, ag.dwight.homePos.z]],
+          folderHex
+        );
         break;
 
       case 'manager_waking':
@@ -265,7 +295,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         beaconRef.current.timer = 180;
         ag.manager.sleeping = false;
         ag.manager.workingTimer = 150;
-        setBubble('dwight', 'CODE GOLD! WAKE MGR!', '#fbbf24', 150);
+        setBubble('dwight', 'CODE GOLD! WAKE GPT-5!', '#fbbf24', 150);
         setBubble('manager', 'AWAKE! VIP ALERT! ⚡', '#fbbf24', 180);
         break;
 
@@ -273,10 +303,14 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         ag.pam.workingTimer = 120;
         ag.brand_ver.workingTimer = 110;
         ag.msg_ver.workingTimer = 110;
-        walk('pam', [[-4.8, 2.5], [-2.5, -2.2], [ag.pam.homePos.x, ag.pam.homePos.z]], folderHex);
-        setBubble('pam', 'DB + CAL → DRAFTING!', '#38bdf8', 150);
-        setBubble('brand_ver', 'BRAND CHECK ✓', '#38bdf8', 150);
-        setBubble('msg_ver', 'LANG + CONTEXT ✓', '#f59e0b', 150);
+        walk(
+          'pam',
+          [[-8.2, 3.6], [-8.2, -3.2], [-4.2, -3.2], [ag.pam.homePos.x, ag.pam.homePos.z]],
+          folderHex
+        );
+        setBubble('pam', 'DB + CAL → DRAFTING!', '#f472b6', 150);
+        setBubble('brand_ver', 'BRAND CHECK ✓', '#22d3ee', 150);
+        setBubble('msg_ver', 'LANG + CONTEXT ✓', '#fbbf24', 150);
         break;
 
       case 'jury_deliberating':
@@ -285,22 +319,30 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           (tableFolderRef.current.material as THREE.MeshStandardMaterial).color.setHex(folderHex);
           tableFolderRef.current.visible = true;
         }
-        walk('brand_ver', [[-4.4, -2.0], [-4.4, 2.6], [-2.8, 2.6], [ag.brand_ver.homePos.x, ag.brand_ver.homePos.z]], folderHex);
+        walk(
+          'brand_ver',
+          [[-7.2, -3.2], [-7.2, 4.2], [-4.8, 4.2], [ag.brand_ver.homePos.x, ag.brand_ver.homePos.z]],
+          folderHex
+        );
         ag.claude.workingTimer = 160;
         ag.gemini.workingTimer = 160;
         ag.gpt.workingTimer = 160;
         ag.deepseek.workingTimer = 160;
-        setBubble('claude', '1. BRAND VOICE?', '#f59e0b', 130);
-        setTimeout(() => setBubble('gemini', '2. CONTEXT & CAL?', '#38bdf8', 130), 260);
-        setTimeout(() => setBubble('gpt', '3. SALES TONE?', '#10b981', 130), 520);
-        setTimeout(() => setBubble('deepseek', '4. POLICY RISK?', '#a855f7', 130), 780);
+        setBubble('claude', '1. BRAND VOICE?', '#f97316', 130);
+        setTimeout(() => setBubble('gemini', '2. CONTEXT & CAL?', '#3b82f6', 130), 260);
+        setTimeout(() => setBubble('gpt', '3. SALES TONE?', '#e2e8f0', 130), 520);
+        setTimeout(() => setBubble('deepseek', '4. POLICY RISK?', '#22c55e', 130), 780);
         break;
 
       case 'manager_overseeing':
         sfx('jury');
         ag.manager.sleeping = false;
         ag.manager.workingTimer = 170;
-        walk('manager', [[3.3, 2.6], [3.3, 1.4], [ag.manager.homePos.x, ag.manager.homePos.z]], 0xfbbf24);
+        walk(
+          'manager',
+          [[4.8, 4.2], [4.8, 2.0], [ag.manager.homePos.x, ag.manager.homePos.z]],
+          0xfbbf24
+        );
         setBubble('manager', 'GPT-5: AUDITING ALL 4!', '#fbbf24', 190);
         break;
 
@@ -313,7 +355,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       case 'boss_pending':
         sfx('boss_bell');
         if (tableFolderRef.current) tableFolderRef.current.visible = false;
-        walk('claude', [[-4.4, 2.6], [-4.4, -0.6], [5.4, -2.2], [-4.4, -0.6], [ag.claude.homePos.x, ag.claude.homePos.z]], folderHex);
+        walk(
+          'claude',
+          [[-7.2, 4.2], [-7.2, -1.6], [7.4, -3.6], [-7.2, -1.6], [ag.claude.homePos.x, ag.claude.homePos.z]],
+          folderHex
+        );
         ag.michael.workingTimer = 130;
         setBubble('michael', 'WORLD’S BEST BOSS ON IT!', '#fbbf24', 210);
         setTimeout(() => {
@@ -321,7 +367,12 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         }, 2800);
         if (currentEvent.jurorVotes) {
           for (const v of currentEvent.jurorVotes) {
-            setBubble(v.jurorId, `${v.overallScore}% ${v.vote === 'approve' ? '✓' : '⚠'}`, v.vote === 'approve' ? '#4ade80' : '#fbbf24', 175);
+            setBubble(
+              v.jurorId,
+              `${v.overallScore}% ${v.vote === 'approve' ? '✓' : '⚠'}`,
+              v.vote === 'approve' ? '#4ade80' : '#fbbf24',
+              175
+            );
           }
         }
         break;
@@ -337,7 +388,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
             setBubble(v.jurorId, `${v.overallScore}% ✓`, '#4ade80', 160);
           }
         }
-        walk('claude', [[4.2, 4.2], [6.4, 4.2], [ag.claude.homePos.x, ag.claude.homePos.z]], folderHex);
+        walk('claude', [[5.6, 6.6], [9.4, 6.6], [ag.claude.homePos.x, ag.claude.homePos.z]], folderHex);
         triggerTruck(folderHex);
         catRef.current.bubble = 'PURR ♥';
         catRef.current.bubbleTimer = 130;
@@ -345,7 +396,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
 
       case 'boss_approved':
         sfx('approve_truck');
-        walk('michael', [[5.4, -1.8], [5.4, 3.8], [6.5, 4.2], [5.4, -1.8], [ag.michael.homePos.x, ag.michael.homePos.z]], 0x22c55e);
+        walk(
+          'michael',
+          [[7.6, -3.2], [7.6, 5.8], [9.6, 6.6], [7.6, -3.2], [ag.michael.homePos.x, ag.michael.homePos.z]],
+          0x22c55e
+        );
         setBubble('michael', 'APPROVED! SHIP IT! 🚚', '#4ade80', 180);
         triggerTruck(folderHex);
         catRef.current.bubble = 'MEOW! ♥';
@@ -384,7 +439,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.14;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
     renderer.domElement.style.width = '100%';
@@ -392,11 +447,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     renderer.domElement.style.display = 'block';
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0b101d);
-    scene.fog = new THREE.FogExp2(0x0b101d, 0.012);
+    scene.background = new THREE.Color(0x0b1120);
+    scene.fog = new THREE.FogExp2(0x0b1120, 0.0085);
 
-    const camera = new THREE.PerspectiveCamera(36, 16 / 10, 0.5, 120);
-    const lookTarget = new THREE.Vector3(0, 0.6, 0.2);
+    const camera = new THREE.PerspectiveCamera(34, 16 / 10, 0.5, 160);
+    const lookTarget = new THREE.Vector3(0.2, 0.7, 0.4);
 
     const updateCamera = () => {
       const c = cameraStateRef.current;
@@ -412,28 +467,28 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     };
     updateCamera();
 
-    // Lighting — warm sunlit miniature studio
-    const hemi = new THREE.HemisphereLight(0xf8fafc, 0x1e293b, 0.95);
+    // Warm crisp diorama lighting that makes low-poly facets POP!
+    const hemi = new THREE.HemisphereLight(0xfffbeb, 0x1e293b, 0.95);
     scene.add(hemi);
 
-    const sun = new THREE.DirectionalLight(0xfff7ed, 1.35);
-    sun.position.set(14, 22, 12);
+    const sun = new THREE.DirectionalLight(0xfff7ed, 1.45);
+    sun.position.set(18, 28, 16);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
     sun.shadow.camera.near = 2;
-    sun.shadow.camera.far = 55;
-    sun.shadow.camera.left = -16;
-    sun.shadow.camera.right = 16;
-    sun.shadow.camera.top = 14;
-    sun.shadow.camera.bottom = -14;
+    sun.shadow.camera.far = 75;
+    sun.shadow.camera.left = -22;
+    sun.shadow.camera.right = 22;
+    sun.shadow.camera.top = 18;
+    sun.shadow.camera.bottom = -18;
     sun.shadow.bias = -0.0005;
     scene.add(sun);
 
-    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.45);
-    rimLight.position.set(-14, 10, -10);
+    const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.5);
+    rimLight.position.set(-18, 12, -14);
     scene.add(rimLight);
 
-    // Helper builders
+    // Helper mesh builders
     const addBox = (
       parent: THREE.Object3D,
       w: number,
@@ -443,16 +498,25 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       x: number,
       y: number,
       z: number,
-      opts?: { roughness?: number; metalness?: number; opacity?: number; emissive?: number; castShadow?: boolean }
+      opts?: {
+        roughness?: number;
+        metalness?: number;
+        opacity?: number;
+        emissive?: number;
+        emissiveIntensity?: number;
+        castShadow?: boolean;
+        flatShading?: boolean;
+      }
     ) => {
       const mat = new THREE.MeshStandardMaterial({
         color,
         roughness: opts?.roughness ?? 0.65,
         metalness: opts?.metalness ?? 0.08,
+        flatShading: opts?.flatShading ?? false,
         transparent: opts?.opacity !== undefined && opts.opacity < 1,
         opacity: opts?.opacity ?? 1,
         emissive: opts?.emissive ?? 0x000000,
-        emissiveIntensity: opts?.emissive ? 0.45 : 0,
+        emissiveIntensity: opts?.emissiveIntensity ?? (opts?.emissive ? 0.5 : 0),
       });
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
       mesh.position.set(x, y, z);
@@ -462,50 +526,54 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       return mesh;
     };
 
-    // 1. Base Diorama Platform + Warm Office Floor
-    addBox(scene, 24.4, 0.6, 15.2, 0x1e293b, 0, -0.35, 0, { roughness: 0.9, castShadow: false });
-    addBox(scene, 23.8, 0.14, 14.6, 0xd8cdb8, 0, 0, 0, { roughness: 0.85, castShadow: false });
+    // 1. SPACIOUS 34 x 22 DIORAMA FLOOR & ARCHITECTURAL WALLS
+    addBox(scene, 34.8, 0.7, 22.8, 0x1e293b, 0, -0.42, 0, { roughness: 0.9, castShadow: false });
+    addBox(scene, 34.0, 0.14, 22.0, 0xd8cdb8, 0, 0, 0, { roughness: 0.85, castShadow: false });
 
-    // Subtle carpet grid lines
-    const gridHelper = new THREE.GridHelper(23.5, 24, 0xc0b39b, 0xcbc0aa);
+    const gridHelper = new THREE.GridHelper(33.6, 30, 0xc0b39b, 0xcbc0aa);
     gridHelper.position.y = 0.08;
-    gridHelper.scale.z = 14.4 / 23.5;
+    gridHelper.scale.z = 21.6 / 33.6;
     scene.add(gridHelper);
 
-    // Back & Left architectural walls with wood trim
-    addBox(scene, 23.8, 3.6, 0.3, 0xede6d8, 0, 1.8, -7.2, { roughness: 0.8 });
-    addBox(scene, 23.8, 0.3, 0.36, 0x785536, 0, 0.22, -7.15); // hardwood baseboard
-    addBox(scene, 0.3, 3.6, 14.6, 0xe5ddcd, -11.8, 1.8, 0, { roughness: 0.8 });
+    // Back & Left walls with hardwood trim
+    addBox(scene, 34.0, 4.0, 0.34, 0xede6d8, 0, 2.0, -10.85, { roughness: 0.8 });
+    addBox(scene, 34.0, 0.34, 0.4, 0x785536, 0, 0.24, -10.78);
+    addBox(scene, 0.34, 4.0, 22.0, 0xe5ddcd, -16.85, 2.0, 0, { roughness: 0.8 });
 
-    // Panoramic Sky Windows on back wall
-    [-8.5, 8.2].forEach((wx) => {
-      const ww = wx > 0 ? 5.6 : 4.2;
-      addBox(scene, ww + 0.3, 1.8, 0.16, 0x334155, wx, 2.2, -7.02);
-      addBox(scene, ww, 1.5, 0.18, 0x7dd3fc, wx, 2.2, -7.0, { emissive: 0x38bdf8, roughness: 0.2 });
+    // Panoramic Sunlit Windows
+    [-12.2, 12.2].forEach((wx) => {
+      const ww = wx > 0 ? 7.2 : 5.6;
+      addBox(scene, ww + 0.36, 2.0, 0.18, 0x334155, wx, 2.4, -10.64);
+      addBox(scene, ww, 1.68, 0.2, 0x7dd3fc, wx, 2.4, -10.61, { emissive: 0x38bdf8, roughness: 0.2 });
     });
 
-    // Center Wall Company Signboard
-    addBox(scene, 7.6, 1.35, 0.22, 0x0f172a, -0.2, 2.35, -7.0);
-    addBox(scene, 7.3, 1.1, 0.24, 0x1e293b, -0.2, 2.35, -6.97, { emissive: 0x1e3a8a });
+    // Center Company Signboard
+    addBox(scene, 9.6, 1.5, 0.24, 0x0f172a, -0.6, 2.55, -10.62);
+    addBox(scene, 9.2, 1.2, 0.26, 0x1e293b, -0.6, 2.55, -10.58, { emissive: 0x1e3a8a });
 
     // Entrance Glass SMS Door on Left Wall
-    addBox(scene, 0.34, 2.6, 2.4, 0x334155, -11.78, 1.35, -3.9);
-    addBox(scene, 0.36, 2.3, 2.0, 0x38bdf8, -11.76, 1.35, -3.9, { opacity: 0.55, emissive: 0x0284c7 });
+    addBox(scene, 0.38, 2.8, 2.8, 0x334155, -16.82, 1.45, -5.8);
+    addBox(scene, 0.4, 2.45, 2.35, 0x38bdf8, -16.8, 1.45, -5.8, { opacity: 0.55, emissive: 0x0284c7 });
 
-    // Helper: Build a sleek 3D Desk + Monitor + Chair
-    const addDeskUnit = (x: number, z: number, w: number, d: number, monitorHex: number, facing: 'front' | 'back' = 'front') => {
+    // Desk & Furniture Builders
+    const addDeskUnit = (
+      x: number,
+      z: number,
+      w: number,
+      d: number,
+      monitorHex: number,
+      facing: 'front' | 'back' = 'front'
+    ) => {
       const g = new THREE.Group();
       g.position.set(x, 0, z);
-      // Tabletop
-      addBox(g, w, 0.14, d, 0x8b5a2b, 0, 1.05, 0, { roughness: 0.45 });
-      // Modesty front panel + legs
-      addBox(g, w - 0.2, 0.85, 0.1, 0x5c3a1d, 0, 0.52, facing === 'front' ? d / 2 - 0.12 : -d / 2 + 0.12);
-      addBox(g, 0.12, 1.0, d - 0.16, 0x334155, -w / 2 + 0.12, 0.5, 0);
-      addBox(g, 0.12, 1.0, d - 0.16, 0x334155, w / 2 - 0.12, 0.5, 0);
+      addBox(g, w, 0.16, d, 0x8b5a2b, 0, 1.08, 0, { roughness: 0.45 });
+      addBox(g, w - 0.24, 0.88, 0.12, 0x5c3a1d, 0, 0.54, facing === 'front' ? d / 2 - 0.14 : -d / 2 + 0.14);
+      addBox(g, 0.14, 1.02, d - 0.18, 0x334155, -w / 2 + 0.14, 0.52, 0);
+      addBox(g, 0.14, 1.02, d - 0.18, 0x334155, w / 2 - 0.14, 0.52, 0);
       // Monitor
-      addBox(g, 0.14, 0.32, 0.14, 0x1e293b, 0, 1.24, 0);
-      addBox(g, 1.05, 0.65, 0.1, 0x0f172a, 0, 1.56, 0);
-      addBox(g, 0.92, 0.52, 0.12, monitorHex, 0, 1.56, facing === 'front' ? -0.02 : 0.02, { emissive: monitorHex });
+      addBox(g, 0.16, 0.34, 0.16, 0x1e293b, 0, 1.28, 0);
+      addBox(g, 1.2, 0.72, 0.1, 0x0f172a, 0, 1.62, 0);
+      addBox(g, 1.06, 0.58, 0.12, monitorHex, 0, 1.62, facing === 'front' ? -0.02 : 0.02, { emissive: monitorHex });
       scene.add(g);
     };
 
@@ -513,10 +581,10 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       g.rotation.y = rotY;
-      addBox(g, 0.9, 0.14, 0.9, color, 0, 0.65, 0);
-      addBox(g, 0.9, 0.95, 0.14, color, 0, 1.15, -0.38);
-      addBox(g, 0.16, 0.58, 0.16, 0x1e293b, 0, 0.32, 0);
-      addBox(g, 0.85, 0.1, 0.85, 0x0f172a, 0, 0.08, 0);
+      addBox(g, 1.0, 0.15, 1.0, color, 0, 0.68, 0);
+      addBox(g, 1.0, 1.0, 0.15, color, 0, 1.2, -0.42);
+      addBox(g, 0.18, 0.62, 0.18, 0x1e293b, 0, 0.34, 0);
+      addBox(g, 0.92, 0.1, 0.92, 0x0f172a, 0, 0.09, 0);
       scene.add(g);
     };
 
@@ -524,175 +592,176 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       const g = new THREE.Group();
       g.position.set(x, 0, z);
       const pot = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.42, 0.32, 0.72, 10),
-        new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8 })
+        new THREE.CylinderGeometry(0.48, 0.36, 0.8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x9a3412, roughness: 0.8, flatShading: true })
       );
-      pot.position.y = 0.38;
+      pot.position.y = 0.42;
       pot.castShadow = true;
       g.add(pot);
-      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75 });
-      const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.65, 0), foliageMat);
-      b1.position.set(0, 1.15, 0);
+      const b1 = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.75, 0),
+        new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75, flatShading: true })
+      );
+      b1.position.set(0, 1.3, 0);
       b1.castShadow = true;
       g.add(b1);
-      const b2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7 }));
-      b2.position.set(0.18, 1.55, -0.1);
+      const b2 = new THREE.Mesh(
+        new THREE.DodecahedronGeometry(0.52, 0),
+        new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.7, flatShading: true })
+      );
+      b2.position.set(0.2, 1.75, -0.12);
       g.add(b2);
       scene.add(g);
     };
 
-    // === ZONE 1: SECURITY DESK (DWIGHT BEHIND DESK!) ===
-    addBox(scene, 5.4, 0.05, 4.6, 0x334155, -8.3, 0.09, -4.1, { opacity: 0.25, castShadow: false });
-    addDeskUnit(-8.2, -3.0, 3.0, 1.35, 0x22c55e, 'front');
-    addOfficeChair(-8.2, -4.35, 0x78350f, 0);
-    // Iconic Red Stapler in Yellow Jell-O on Dwight's desk!
-    addBox(scene, 0.45, 0.32, 0.42, 0xfacc15, -7.15, 1.28, -2.95, { opacity: 0.72, roughness: 0.2 });
-    addBox(scene, 0.22, 0.1, 0.14, 0xdc2626, -7.15, 1.26, -2.95);
-    // Rotating Security Siren Beacon on corner of Dwight's desk
+    // === ZONE 1 (BACK-LEFT): SECURITY DESK (DWIGHT BEHIND HIS DESK) ===
+    addBox(scene, 7.6, 0.05, 6.2, 0x334155, -12.0, 0.09, -6.2, { opacity: 0.24, castShadow: false });
+    addDeskUnit(-12.0, -5.2, 3.6, 1.5, 0x22c55e, 'front');
+    addOfficeChair(-12.0, -7.25, 0x78350f, 0);
+    // Iconic Red Stapler in Yellow Jell-O!
+    addBox(scene, 0.5, 0.36, 0.46, 0xfacc15, -10.65, 1.34, -5.15, { opacity: 0.75, roughness: 0.2 });
+    addBox(scene, 0.24, 0.12, 0.16, 0xdc2626, -10.65, 1.32, -5.15);
+    // Security Beacon
     const beaconMesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.22, 0.26, 0.38, 12),
-      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.65 })
+      new THREE.CylinderGeometry(0.24, 0.28, 0.42, 8),
+      new THREE.MeshStandardMaterial({ color: 0x22c55e, emissive: 0x22c55e, emissiveIntensity: 0.65, flatShading: true })
     );
-    beaconMesh.position.set(-9.4, 1.32, -2.85);
+    beaconMesh.position.set(-13.45, 1.38, -5.05);
     scene.add(beaconMesh);
-    const beaconLight = new THREE.PointLight(0x22c55e, 1.4, 7);
-    beaconLight.position.set(-9.4, 1.9, -2.85);
+    const beaconLight = new THREE.PointLight(0x22c55e, 1.6, 9);
+    beaconLight.position.set(-13.45, 2.0, -5.05);
     scene.add(beaconLight);
     beaconRef.current = { light: beaconLight, mesh: beaconMesh, timer: 0, color: 0x22c55e };
 
-    // === ZONE 2: RECEPTION DESK (PAM BEHIND DESK) ===
-    addBox(scene, 5.4, 0.05, 5.2, 0x0284c7, -8.2, 0.09, 3.3, { opacity: 0.14, castShadow: false });
-    addDeskUnit(-8.2, 2.2, 3.6, 1.3, 0x38bdf8, 'back');
-    addBox(scene, 3.7, 0.35, 0.18, 0xf1f5f9, -8.2, 1.3, 1.62); // sleek white reception counter riser
-    addBox(scene, 0.36, 0.42, 0.36, 0xf472b6, -6.9, 1.32, 2.2); // candy jar
-    addOfficeChair(-8.2, 3.55, 0xbe185d, Math.PI);
-    addPlant(-10.8, 5.8);
+    // === ZONE 2 (FRONT-LEFT): RECEPTION DESK (PAM BEHIND DESK) ===
+    addBox(scene, 7.6, 0.05, 6.8, 0x0284c7, -12.0, 0.09, 4.8, { opacity: 0.14, castShadow: false });
+    addDeskUnit(-12.0, 3.5, 4.2, 1.45, 0xf472b6, 'back');
+    addBox(scene, 4.3, 0.38, 0.2, 0xf8fafc, -12.0, 1.34, 2.86); // white reception riser
+    addBox(scene, 0.4, 0.46, 0.4, 0xf472b6, -10.4, 1.38, 3.5); // candy jar
+    addOfficeChair(-12.0, 5.55, 0xbe185d, Math.PI);
+    addPlant(-15.4, 9.2);
 
-    // === ZONE 3: VERIFICATION WING + DB CABINETS + BREAK CORNER ===
-    addBox(scene, 8.6, 0.05, 4.6, 0x4f46e5, -0.5, 0.09, -4.2, { opacity: 0.12, castShadow: false });
-    // Isolated Neon DB & EST Calendar Cabinets
-    addBox(scene, 1.9, 2.0, 0.9, 0x0284c7, -3.2, 1.05, -6.35); // Clean DB
-    addBox(scene, 1.9, 2.0, 0.9, 0x7c3aed, -0.8, 1.05, -6.35); // Realty DB
-    addBox(scene, 2.0, 2.0, 0.9, 0xe11d48, 1.7, 1.05, -6.35); // EST Cal
-    // Brand QA & Msg QA Desks
-    addDeskUnit(-2.5, -3.5, 2.3, 1.2, 0x38bdf8, 'front');
-    addOfficeChair(-2.5, -4.65, 0x0369a1, 0);
-    addDeskUnit(1.2, -3.5, 2.3, 1.2, 0xf59e0b, 'front');
-    addOfficeChair(1.2, -4.65, 0xb45309, 0);
-    // Watercooler
-    addBox(scene, 0.72, 1.2, 0.72, 0xf1f5f9, 4.0, 0.65, -6.2);
+    // === ZONE 3 (BACK-CENTER): VERIFICATION WING + NEON DB CABINETS ===
+    addBox(scene, 12.0, 0.05, 6.2, 0x4f46e5, -1.0, 0.09, -6.2, { opacity: 0.12, castShadow: false });
+    // Widely spaced Neon DB & Calendar Cabinets
+    addBox(scene, 2.2, 2.2, 1.0, 0x0284c7, -4.6, 1.15, -9.85, { flatShading: true });
+    addBox(scene, 2.2, 2.2, 1.0, 0x7c3aed, -1.0, 1.15, -9.85, { flatShading: true });
+    addBox(scene, 2.2, 2.2, 1.0, 0xe11d48, 2.6, 1.15, -9.85, { flatShading: true });
+    // Brand QA & Msg QA Desks (6 full units apart!)
+    addDeskUnit(-4.2, -5.0, 2.8, 1.35, 0x22d3ee, 'front');
+    addOfficeChair(-4.2, -6.85, 0x0e7490, 0);
+    addDeskUnit(1.8, -5.0, 2.8, 1.35, 0xf59e0b, 'front');
+    addOfficeChair(1.8, -6.85, 0xb45309, 0);
+    // Watercooler in corridor
+    addBox(scene, 0.8, 1.28, 0.8, 0xf1f5f9, 6.2, 0.68, -9.6);
     const jug = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.28, 0.3, 0.68, 12),
+      new THREE.CylinderGeometry(0.32, 0.34, 0.72, 10),
       new THREE.MeshStandardMaterial({ color: 0x7dd3fc, opacity: 0.78, transparent: true, roughness: 0.15 })
     );
-    jug.position.set(4.0, 1.58, -6.2);
+    jug.position.set(6.2, 1.68, -9.6);
     scene.add(jug);
 
-    // === ZONE 4: GLASS CONFERENCE ROOM (4-AI JURY) ===
-    addBox(scene, 8.2, 0.06, 6.2, 0x334155, -0.5, 0.09, 2.6, { opacity: 0.22, castShadow: false });
-    // Glass partition walls
-    addBox(scene, 8.2, 2.3, 0.12, 0x94a3b8, -0.5, 1.2, -0.45, { opacity: 0.24, roughness: 0.1, castShadow: false });
-    addBox(scene, 0.12, 2.3, 6.2, 0x94a3b8, 3.6, 1.2, 2.6, { opacity: 0.24, roughness: 0.1, castShadow: false });
-    addBox(scene, 8.2, 0.12, 0.16, 0x334155, -0.5, 2.36, -0.45);
-    addBox(scene, 0.16, 0.12, 6.2, 0x334155, 3.6, 2.36, 2.6);
-    // Mahogany Conference Table
-    addBox(scene, 5.0, 0.18, 2.5, 0x7c2d12, -0.5, 1.05, 2.6, { roughness: 0.38 });
-    addBox(scene, 3.8, 0.96, 1.4, 0x451a03, -0.5, 0.5, 2.6);
-    // 4 Laptops on table
+    // === ZONE 4 (FRONT-CENTER): SPACIOUS GLASS CONFERENCE ROOM (4-AI JURY) ===
+    addBox(scene, 11.4, 0.06, 9.6, 0x334155, -1.0, 0.09, 4.2, { opacity: 0.22, castShadow: false });
+    // Glass walls
+    addBox(scene, 11.4, 2.5, 0.14, 0x94a3b8, -1.0, 1.3, -0.6, { opacity: 0.22, roughness: 0.1, castShadow: false });
+    addBox(scene, 0.14, 2.5, 9.6, 0x94a3b8, 4.7, 1.3, 4.2, { opacity: 0.22, roughness: 0.1, castShadow: false });
+    addBox(scene, 11.4, 0.14, 0.18, 0x334155, -1.0, 2.56, -0.6);
+    addBox(scene, 0.18, 0.14, 9.6, 0x334155, 4.7, 2.56, 4.2);
+    // Grand Mahogany Conference Table (6.8 x 3.4)
+    addBox(scene, 6.8, 0.2, 3.4, 0x7c2d12, -1.0, 1.08, 4.2, { roughness: 0.38 });
+    addBox(scene, 5.2, 0.98, 1.8, 0x451a03, -1.0, 0.52, 4.2);
+    // 4 Laptops widely separated
     [
-      [-2.1, 1.9],
-      [1.1, 1.9],
-      [-2.1, 3.3],
-      [1.1, 3.3],
+      [-3.4, 3.1],
+      [1.4, 3.1],
+      [-3.4, 5.3],
+      [1.4, 5.3],
     ].forEach(([lx, lz]) => {
-      addBox(scene, 0.72, 0.06, 0.48, 0xe2e8f0, lx, 1.18, lz);
-      addBox(scene, 0.68, 0.38, 0.05, 0x38bdf8, lx, 1.38, lz + (lz < 2.6 ? 0.2 : -0.2), { emissive: 0x0ea5e9 });
+      addBox(scene, 0.8, 0.06, 0.52, 0xe2e8f0, lx, 1.22, lz);
+      addBox(scene, 0.76, 0.42, 0.05, 0x38bdf8, lx, 1.44, lz + (lz < 4.2 ? 0.22 : -0.22), { emissive: 0x0ea5e9 });
     });
     // Center Glowing Holographic Folder Prop
-    const tableFolder = addBox(scene, 0.95, 0.16, 0.72, 0xfbbf24, -0.5, 1.24, 2.6, { emissive: 0xfbbf24 });
+    const tableFolder = addBox(scene, 1.1, 0.18, 0.82, 0xfbbf24, -1.0, 1.28, 4.2, { emissive: 0xfbbf24 });
     tableFolder.visible = false;
     tableFolderRef.current = tableFolder;
-    // 4 Jury Chairs
-    addOfficeChair(-2.1, 0.85, 0x1e40af, 0);
-    addOfficeChair(1.1, 0.85, 0x0369a1, 0);
-    addOfficeChair(-2.1, 4.35, 0x065f46, Math.PI);
-    addOfficeChair(1.1, 4.35, 0x6b21a8, Math.PI);
+    // 4 Widely Spaced Jury Chairs
+    addOfficeChair(-3.4, 1.55, 0xb84319, 0);
+    addOfficeChair(1.4, 1.55, 0x1d4ed8, 0);
+    addOfficeChair(-3.4, 6.85, 0x475569, Math.PI);
+    addOfficeChair(1.4, 6.85, 0x15803d, Math.PI);
 
-    // === ZONE 4B: SLEEPING MANAGER AI LOUNGE (GPT-5 EXECUTIVE RECLINER) ===
-    addBox(scene, 2.6, 0.06, 2.6, 0xfbbf24, 5.1, 0.09, 0.55, { opacity: 0.24, castShadow: false });
-    // Plush leather executive recliner
-    addBox(scene, 1.45, 0.52, 1.35, 0x78350f, 5.1, 0.34, 0.55, { roughness: 0.45 });
-    addBox(scene, 1.45, 1.05, 0.32, 0x92400e, 5.1, 0.95, -0.05, { roughness: 0.45 });
-    addBox(scene, 0.26, 0.52, 1.35, 0x451a03, 4.32, 0.62, 0.55);
-    addBox(scene, 0.26, 0.52, 1.35, 0x451a03, 5.88, 0.62, 0.55);
+    // === ZONE 4B (MIDDLE-RIGHT): SLEEPING EXECUTIVE MANAGER AI LOUNGE ===
+    addBox(scene, 3.4, 0.06, 3.4, 0xfbbf24, 7.6, 0.09, 0.6, { opacity: 0.24, castShadow: false });
+    addBox(scene, 1.65, 0.56, 1.5, 0x78350f, 7.6, 0.36, 0.6, { roughness: 0.45 });
+    addBox(scene, 1.65, 1.15, 0.34, 0x92400e, 7.6, 1.0, -0.08, { roughness: 0.45 });
+    addBox(scene, 0.3, 0.56, 1.5, 0x451a03, 6.72, 0.66, 0.6);
+    addBox(scene, 0.3, 0.56, 1.5, 0x451a03, 8.48, 0.66, 0.6);
 
-    // === ZONE 5: BOSS CORNER OFFICE (MICHAEL) ===
-    addBox(scene, 6.2, 0.06, 5.4, 0x7f1d1d, 8.4, 0.09, -3.8, { roughness: 0.9, castShadow: false });
-    addBox(scene, 0.12, 2.5, 5.8, 0x94a3b8, 5.2, 1.3, -4.1, { opacity: 0.26, castShadow: false });
-    addBox(scene, 6.4, 2.5, 0.12, 0x94a3b8, 8.4, 1.3, -1.2, { opacity: 0.26, castShadow: false });
-    addDeskUnit(8.5, -2.9, 3.3, 1.45, 0xfbbf24, 'front');
-    addOfficeChair(8.5, -4.3, 0x0f172a, 0);
+    // === ZONE 5 (BACK-RIGHT): BOSS CORNER OFFICE (MICHAEL) ===
+    addBox(scene, 7.8, 0.06, 7.2, 0x7f1d1d, 12.3, 0.09, -6.2, { roughness: 0.9, castShadow: false });
+    addBox(scene, 0.14, 2.7, 7.6, 0x94a3b8, 8.3, 1.4, -6.4, { opacity: 0.24, castShadow: false });
+    addBox(scene, 8.2, 2.7, 0.14, 0x94a3b8, 12.4, 1.4, -2.6, { opacity: 0.24, castShadow: false });
+    addDeskUnit(12.4, -5.0, 3.8, 1.6, 0xfbbf24, 'front');
+    addOfficeChair(12.4, -7.05, 0x0f172a, 0);
     // World's Best Boss Mug!
     const mug = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.16, 0.16, 0.32, 10),
+      new THREE.CylinderGeometry(0.18, 0.18, 0.34, 10),
       new THREE.MeshStandardMaterial({ color: 0xffffff })
     );
-    mug.position.set(9.7, 1.28, -2.85);
+    mug.position.set(13.85, 1.32, -4.9);
     scene.add(mug);
-    addPlant(10.8, -5.8);
+    addPlant(15.4, -9.2);
 
-    // === ZONE 6: DISPATCH DOCK + 3D SMS EXPRESS TRUCK ===
-    addBox(scene, 6.8, 0.08, 4.8, 0x334155, 8.4, 0.09, 4.2, { roughness: 0.9, castShadow: false });
-    for (let sx = 5.5; sx <= 11.2; sx += 1.0) {
-      addBox(scene, 0.48, 0.09, 0.25, 0xfacc15, sx, 0.1, 2.0, { castShadow: false });
+    // === ZONE 6 (FRONT-RIGHT): DISPATCH DOCK + 3D SMS EXPRESS TRUCK ===
+    addBox(scene, 8.2, 0.08, 6.0, 0x334155, 12.4, 0.09, 6.6, { roughness: 0.9, castShadow: false });
+    for (let sx = 8.8; sx <= 15.8; sx += 1.15) {
+      addBox(scene, 0.55, 0.09, 0.28, 0xfacc15, sx, 0.1, 3.85, { castShadow: false });
     }
     const truckGroup = new THREE.Group();
-    truckGroup.position.set(8.6, 0, 4.3);
-    // Cargo Box
-    addBox(truckGroup, 3.0, 1.85, 1.75, 0xf8fafc, -0.5, 1.32, 0, { roughness: 0.35 });
-    addBox(truckGroup, 3.04, 0.35, 1.78, 0x0ea5e9, -0.5, 0.72, 0);
-    // Truck Cab
-    addBox(truckGroup, 1.35, 1.35, 1.65, 0x0284c7, 1.68, 1.08, 0, { roughness: 0.35 });
-    addBox(truckGroup, 0.3, 0.62, 1.42, 0xbae6fd, 2.26, 1.35, 0, { emissive: 0x7dd3fc });
-    // Headlights
-    addBox(truckGroup, 0.1, 0.22, 0.26, 0xfef08a, 2.38, 0.72, 0.55, { emissive: 0xfacc15 });
-    addBox(truckGroup, 0.1, 0.22, 0.26, 0xfef08a, 2.38, 0.72, -0.55, { emissive: 0xfacc15 });
-    // Wheels
-    const wheelGeo = new THREE.CylinderGeometry(0.38, 0.38, 0.28, 14);
+    truckGroup.position.set(12.4, 0, 6.6);
+    addBox(truckGroup, 3.5, 2.05, 1.95, 0xf8fafc, -0.5, 1.44, 0, { roughness: 0.35 });
+    addBox(truckGroup, 3.54, 0.38, 1.98, 0x0ea5e9, -0.5, 0.8, 0);
+    addBox(truckGroup, 1.5, 1.5, 1.85, 0x0284c7, 1.98, 1.18, 0, { roughness: 0.35 });
+    addBox(truckGroup, 0.34, 0.68, 1.58, 0xbae6fd, 2.6, 1.48, 0, { emissive: 0x7dd3fc });
+    addBox(truckGroup, 0.12, 0.24, 0.28, 0xfef08a, 2.75, 0.8, 0.6, { emissive: 0xfacc15 });
+    addBox(truckGroup, 0.12, 0.24, 0.28, 0xfef08a, 2.75, 0.8, -0.6, { emissive: 0xfacc15 });
+    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.3, 12);
     wheelGeo.rotateX(Math.PI / 2);
     const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 });
     [
-      [-1.25, 0.85],
-      [-1.25, -0.85],
-      [1.55, 0.85],
-      [1.55, -0.85],
+      [-1.4, 0.95],
+      [-1.4, -0.95],
+      [1.8, 0.95],
+      [1.8, -0.95],
     ].forEach(([wx, wz]) => {
       const w = new THREE.Mesh(wheelGeo, wheelMat);
-      w.position.set(wx, 0.4, wz);
+      w.position.set(wx, 0.44, wz);
       w.castShadow = true;
       truckGroup.add(w);
     });
-    // Paper parcels inside/loading rear of truck
-    const truckPapers = addBox(truckGroup, 0.65, 0.65, 0.85, 0x38bdf8, -2.2, 0.95, 0, { emissive: 0x38bdf8 });
+    const truckPapers = addBox(truckGroup, 0.72, 0.72, 0.92, 0x38bdf8, -2.55, 1.05, 0, { emissive: 0x38bdf8 });
     truckPapers.visible = false;
     scene.add(truckGroup);
     truckRef.current = { group: truckGroup, papers: truckPapers, state: 'parked', timer: 0 };
 
-    // === BUILD 3D CHARACTERS (Stylized Studio Figurines) ===
+    // =========================================================================
+    // BUILD AGENTES DOBLES-STYLE LOW-POLY GEOMETRIC AI AVATARS!
+    // (Faceted geometric heads + glowing visors + metallic neck + cozy knit sweaters + chest nameplate)
+    // =========================================================================
     const clickableRoots: Array<{ key: string; root: THREE.Object3D }> = [];
 
-    const createCharacter = (cfg: {
+    const createAvatar = (cfg: {
       key: string;
       label: string;
+      accentHex: string;
+      style: AvatarStyle;
       x: number;
       z: number;
       rotY: number;
-      skin: number;
-      hair: number;
-      shirt: number;
-      jacket?: number;
+      sweater: number;
+      pants: number;
       tie?: number;
-      glasses?: boolean;
       sleeping?: boolean;
       bobOffset: number;
     }): Agent3D => {
@@ -701,32 +770,251 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       g.rotation.y = cfg.rotY;
       g.userData = { entityKey: cfg.key };
 
-      // Legs
-      const leftLeg = addBox(g, 0.28, 0.68, 0.28, 0x1e293b, -0.18, 0.36, 0);
-      const rightLeg = addBox(g, 0.28, 0.68, 0.28, 0x1e293b, 0.18, 0.36, 0);
-      // Torso + Jacket + Tie
-      addBox(g, 0.82, 0.88, 0.46, cfg.jacket ?? cfg.shirt, 0, 1.12, 0, { roughness: 0.55 });
-      if (cfg.jacket) {
-        addBox(g, 0.26, 0.82, 0.49, cfg.shirt, 0, 1.12, 0.02);
-      }
+      const flatMat = (color: number, roughness = 0.65, metalness = 0.08) =>
+        new THREE.MeshStandardMaterial({ color, roughness, metalness, flatShading: true });
+
+      const glowMat = (color: number, intensity = 1.15) =>
+        new THREE.MeshStandardMaterial({
+          color,
+          emissive: color,
+          emissiveIntensity: intensity,
+          roughness: 0.2,
+        });
+
+      // Legs + dark shoes
+      const leftLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, -0.19, 0.42, 0, { flatShading: true });
+      const rightLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, 0.19, 0.42, 0, { flatShading: true });
+      addBox(g, 0.32, 0.14, 0.42, 0x0f172a, -0.19, 0.08, 0.05);
+      addBox(g, 0.32, 0.14, 0.42, 0x0f172a, 0.19, 0.08, 0.05);
+
+      // Cozy Sweater / Coat Torso (slightly rounded faceted silhouette)
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.96, 8), flatMat(cfg.sweater, 0.85));
+      torso.position.set(0, 1.24, 0);
+      torso.scale.set(1.05, 1, 0.72);
+      torso.castShadow = true;
+      torso.receiveShadow = true;
+      g.add(torso);
+
+      // Ribbed collar / lapel & tie
+      addBox(g, 0.46, 0.16, 0.4, cfg.style === 'manager_spire' || cfg.style === 'human_boss' ? 0xf8fafc : cfg.sweater, 0, 1.72, 0.02, {
+        flatShading: true,
+      });
       if (cfg.tie) {
-        addBox(g, 0.12, 0.64, 0.52, cfg.tie, 0, 1.08, 0.04);
+        addBox(g, 0.12, 0.62, 0.08, cfg.tie, 0, 1.32, 0.34);
       }
-      // Arms
-      addBox(g, 0.22, 0.72, 0.26, cfg.jacket ?? cfg.shirt, -0.54, 1.1, 0);
-      addBox(g, 0.22, 0.72, 0.26, cfg.jacket ?? cfg.shirt, 0.54, 1.1, 0);
-      // Head
-      const head = addBox(g, 0.68, 0.66, 0.64, cfg.skin, 0, 1.92, 0, { roughness: 0.6 });
-      // Hair cap
-      addBox(g, 0.74, 0.24, 0.7, cfg.hair, 0, 2.26, -0.02, { roughness: 0.8 });
-      // Eyes
-      addBox(g, 0.1, 0.1, 0.06, 0x0f172a, -0.15, 1.96, 0.32, { castShadow: false });
-      addBox(g, 0.1, 0.1, 0.06, 0x0f172a, 0.15, 1.96, 0.32, { castShadow: false });
-      if (cfg.glasses) {
-        addBox(g, 0.56, 0.14, 0.08, 0x334155, 0, 1.96, 0.35, { opacity: 0.65, castShadow: false });
+
+      // Iconic Agentes Dobles Dark Chest Nameplate!
+      addBox(g, 0.56, 0.22, 0.06, 0x0f172a, 0, 1.34, 0.35, { roughness: 0.4 });
+      addBox(g, 0.44, 0.06, 0.07, 0xf8fafc, 0, 1.34, 0.36, { emissive: 0xe2e8f0, emissiveIntensity: 0.35, castShadow: false });
+
+      // Articulated Sweater Arms + White/Metallic Robot Hands
+      const makeArm = (side: -1 | 1) => {
+        const armGrp = new THREE.Group();
+        armGrp.position.set(side * 0.56, 1.56, 0);
+        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.66, 7), flatMat(cfg.sweater, 0.85));
+        sleeve.position.y = -0.32;
+        sleeve.castShadow = true;
+        armGrp.add(sleeve);
+        const hand = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.13, 0),
+          flatMat(cfg.style === 'human_boss' ? 0xf4c9a8 : 0xe2e8f0, 0.4, 0.2)
+        );
+        hand.position.y = -0.7;
+        armGrp.add(hand);
+        g.add(armGrp);
+        return armGrp;
+      };
+      const leftArm = makeArm(-1);
+      const rightArm = makeArm(1);
+
+      // Metallic Robot Neck Joint (for all AI bots!)
+      if (cfg.style !== 'human_boss') {
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.26, 8), flatMat(0x334155, 0.35, 0.7));
+        neck.position.set(0, 1.84, 0);
+        g.add(neck);
+      } else {
+        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.22, 8), flatMat(0xf4c9a8, 0.7));
+        neck.position.set(0, 1.82, 0);
+        g.add(neck);
       }
-      // Carried Folder
-      const folderMesh = addBox(g, 0.45, 0.32, 0.12, 0x38bdf8, 0.55, 1.12, 0.36, { emissive: 0x38bdf8 });
+
+      // === DISTINCTIVE HEAD PER AI (Agentes Dobles Style!) ===
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 2.28, 0);
+      g.add(headGroup);
+
+      let visorMat: THREE.MeshStandardMaterial | undefined;
+
+      switch (cfg.style) {
+        case 'claude_orb': {
+          // Terracotta faceted icosahedron + wide glowing cream visor + white ear-pods!
+          const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), flatMat(0xd95f2b, 0.55));
+          orb.castShadow = true;
+          headGroup.add(orb);
+          visorMat = glowMat(0xfff1dc, 1.1);
+          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.16), visorMat);
+          visor.position.set(0, 0.02, 0.37);
+          headGroup.add(visor);
+          // Ear pods
+          const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 8), flatMat(0xf1f5f9, 0.4));
+          earL.rotation.z = Math.PI / 2;
+          earL.position.set(-0.46, 0, 0);
+          headGroup.add(earL);
+          const earR = earL.clone();
+          earR.position.x = 0.46;
+          headGroup.add(earR);
+          break;
+        }
+
+        case 'gemini_crystal': {
+          // Iconic Royal Blue Pointed Crystal Bipyramid + Two Vertical Glowing Eyes (| |)!
+          const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.78, 4), flatMat(0x2563eb, 0.35, 0.25));
+          topCone.position.y = 0.24;
+          topCone.rotation.y = Math.PI / 4;
+          topCone.castShadow = true;
+          headGroup.add(topCone);
+          const botCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.36, 4), flatMat(0x1d4ed8, 0.35, 0.25));
+          botCone.position.y = -0.33;
+          botCone.rotation.x = Math.PI;
+          botCone.rotation.y = Math.PI / 4;
+          botCone.castShadow = true;
+          headGroup.add(botCone);
+          visorMat = glowMat(0xe0f2fe, 1.4);
+          const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.08), visorMat);
+          eyeL.position.set(-0.11, -0.06, 0.33);
+          headGroup.add(eyeL);
+          const eyeR = eyeL.clone();
+          eyeR.position.x = 0.11;
+          headGroup.add(eyeR);
+          break;
+        }
+
+        case 'gpt_poly': {
+          // Matte Silver-Gray Faceted Octagonal Polyhedron + Horizontal Glowing White Visor Slit!
+          const poly = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), flatMat(0xd1d5db, 0.45, 0.18));
+          poly.scale.set(0.95, 1.05, 0.92);
+          poly.castShadow = true;
+          headGroup.add(poly);
+          visorMat = glowMat(0xffffff, 1.3);
+          const slit = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.14), visorMat);
+          slit.position.set(0, -0.02, 0.36);
+          headGroup.add(slit);
+          break;
+        }
+
+        case 'deepseek_cube': {
+          // Vibrant Emerald-Green Faceted Box Head + Vertical Top Antenna + Glowing White Visor!
+          const cube = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.66, 0.66), flatMat(0x22c55e, 0.45, 0.15));
+          cube.castShadow = true;
+          headGroup.add(cube);
+          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.32, 6), flatMat(0x16a34a, 0.4));
+          stem.position.y = 0.48;
+          headGroup.add(stem);
+          const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), glowMat(0x86efac, 1.2));
+          tip.position.y = 0.66;
+          headGroup.add(tip);
+          visorMat = glowMat(0xf0fdf4, 1.3);
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.1), visorMat);
+          bar.position.set(0, 0.02, 0.32);
+          headGroup.add(bar);
+          break;
+        }
+
+        case 'manager_spire': {
+          // Dramatic Center Commander Silhouette (Obsidian Tall Diamond Spire + Glowing Vertical Gold/Amber Visor!)
+          const topSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.96, 4), flatMat(0x18181b, 0.25, 0.45));
+          topSpire.position.y = 0.34;
+          topSpire.rotation.y = Math.PI / 4;
+          topSpire.castShadow = true;
+          headGroup.add(topSpire);
+          const botSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.42, 4), flatMat(0x09090b, 0.25, 0.45));
+          botSpire.position.y = -0.35;
+          botSpire.rotation.x = Math.PI;
+          botSpire.rotation.y = Math.PI / 4;
+          botSpire.castShadow = true;
+          headGroup.add(botSpire);
+          visorMat = glowMat(0xfbbf24, cfg.sleeping ? 0.25 : 1.8);
+          const vSlit = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.12), visorMat);
+          vSlit.position.set(0, 0.02, 0.34);
+          headGroup.add(vSlit);
+          break;
+        }
+
+        case 'pam_grid': {
+          // Pastel Rose-Pink Faceted Cube Head (Qwen-inspired!) with Glowing 3x3 Pixel Grid + Reception Headset!
+          const head = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.68, 0.64), flatMat(0xec4899, 0.45));
+          head.castShadow = true;
+          headGroup.add(head);
+          visorMat = glowMat(0xfdf2f8, 1.25);
+          for (let gx = -1; gx <= 1; gx++) {
+            for (let gy = -1; gy <= 1; gy++) {
+              const dot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.08), visorMat);
+              dot.position.set(gx * 0.16, gy * 0.15, 0.32);
+              headGroup.add(dot);
+            }
+          }
+          // Cute reception mic boom
+          const mic = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.26), flatMat(0x1e293b, 0.4));
+          mic.position.set(-0.4, -0.08, 0.14);
+          headGroup.add(mic);
+          break;
+        }
+
+        case 'meta_visor': {
+          // Sleek Teal-Cyan Octagonal Head + Wide Glowing Cyan Visor!
+          const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.4, 0.66, 8), flatMat(0x06b6d4, 0.4));
+          head.castShadow = true;
+          headGroup.add(head);
+          visorMat = glowMat(0xcffafe, 1.3);
+          const v = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.14), visorMat);
+          v.position.set(0, 0.02, 0.34);
+          headGroup.add(v);
+          break;
+        }
+
+        case 'kimi_dome': {
+          // Warm Golden-Amber Faceted Dome Head + Glowing Smile/Visor!
+          const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.44, 1), flatMat(0xf59e0b, 0.45));
+          head.castShadow = true;
+          headGroup.add(head);
+          visorMat = glowMat(0xfef3c7, 1.25);
+          const v = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), visorMat);
+          v.position.set(0, -0.02, 0.36);
+          headGroup.add(v);
+          break;
+        }
+
+        case 'dwight_tactical': {
+          // Tactical Security Officer Faceted Hex Head + Glowing Scanner Visor + Rim Cap!
+          const head = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.4, 0.68, 6), flatMat(0xca8a04, 0.45, 0.2));
+          head.castShadow = true;
+          headGroup.add(head);
+          const visorBand = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.2), flatMat(0x0f172a, 0.2, 0.6));
+          visorBand.position.set(0, 0.04, 0.28);
+          headGroup.add(visorBand);
+          visorMat = glowMat(0xfef08a, 1.4);
+          const scanner = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.1), visorMat);
+          scanner.position.set(0, 0.04, 0.36);
+          headGroup.add(scanner);
+          break;
+        }
+
+        case 'human_boss': {
+          // Stylized Low-Poly Human Executive Boss (Michael) so he contrasts cleanly with the AI bots!
+          const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), flatMat(0xf4c9a8, 0.7));
+          head.castShadow = true;
+          headGroup.add(head);
+          const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.26, 0.74), flatMat(0x111827, 0.8));
+          hair.position.set(0, 0.3, -0.04);
+          headGroup.add(hair);
+          addBox(headGroup, 0.1, 0.1, 0.06, 0x0f172a, -0.15, 0.04, 0.38, { castShadow: false });
+          addBox(headGroup, 0.1, 0.1, 0.06, 0x0f172a, 0.15, 0.04, 0.38, { castShadow: false });
+          break;
+        }
+      }
+
+      // Carried Folder Prop
+      const folderMesh = addBox(g, 0.52, 0.36, 0.12, 0x38bdf8, 0.64, 1.15, 0.42, { emissive: 0x38bdf8 });
       folderMesh.visible = false;
 
       scene.add(g);
@@ -735,10 +1023,14 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       return {
         key: cfg.key,
         label: cfg.label,
+        accentHex: cfg.accentHex,
         group: g,
-        head,
+        headGroup,
+        visorMat,
         leftLeg,
         rightLeg,
+        leftArm,
+        rightArm,
         folderMesh,
         homePos: new THREE.Vector3(cfg.x, 0, cfg.z),
         baseRotY: cfg.rotY,
@@ -746,154 +1038,148 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         workingTimer: 0,
         sleeping: Boolean(cfg.sleeping),
         bubble: '',
-        bubbleColor: '#38bdf8',
+        bubbleColor: cfg.accentHex,
         bubbleTimer: 0,
         bobOffset: cfg.bobOffset,
       };
     };
 
+    // Widely spaced positions across our 34 x 22 3D floor — ZERO crowding!
     agentsRef.current = {
-      dwight: createCharacter({
+      dwight: createAvatar({
         key: 'dwight',
         label: 'DWIGHT (SEC)',
-        x: -8.2,
-        z: -4.25, // BEHIND his security desk!
+        accentHex: '#facc15',
+        style: 'dwight_tactical',
+        x: -12.0,
+        z: -7.1, // Seated BEHIND his security desk with wide clearance!
         rotY: 0,
-        skin: 0xf7cfa9,
-        hair: 0x6b4423,
-        shirt: 0xeab308,
-        tie: 0x713f12,
-        glasses: true,
+        sweater: 0xca8a04,
+        pants: 0x3f2e17,
+        tie: 0x451a03,
         bobOffset: 0,
       }),
-      pam: createCharacter({
+      pam: createAvatar({
         key: 'pam',
         label: 'PAM (CRM)',
-        x: -8.2,
-        z: 3.4, // Behind reception desk!
+        accentHex: '#f472b6',
+        style: 'pam_grid',
+        x: -12.0,
+        z: 5.4, // Seated BEHIND reception desk!
         rotY: Math.PI,
-        skin: 0xfad7bc,
-        hair: 0x9a4d24,
-        shirt: 0xf9a8d4,
-        jacket: 0xec4899,
+        sweater: 0xdb2777,
+        pants: 0x831843,
         bobOffset: 1.1,
       }),
-      brand_ver: createCharacter({
+      brand_ver: createAvatar({
         key: 'brand_ver',
         label: 'BRAND QA',
-        x: -2.5,
-        z: -4.55,
+        accentHex: '#22d3ee',
+        style: 'meta_visor',
+        x: -4.2,
+        z: -6.7,
         rotY: 0,
-        skin: 0xf1c29b,
-        hair: 0x1e293b,
-        shirt: 0x38bdf8,
-        tie: 0x0369a1,
+        sweater: 0x0e7490,
+        pants: 0x164e63,
         bobOffset: 2.0,
       }),
-      msg_ver: createCharacter({
+      msg_ver: createAvatar({
         key: 'msg_ver',
         label: 'MSG QA',
-        x: 1.2,
-        z: -4.55,
+        accentHex: '#fbbf24',
+        style: 'kimi_dome',
+        x: 1.8,
+        z: -6.7,
         rotY: 0,
-        skin: 0xd99b6c,
-        hair: 0x111827,
-        shirt: 0xf59e0b,
-        tie: 0x92400e,
-        glasses: true,
+        sweater: 0xd97706,
+        pants: 0x78350f,
         bobOffset: 2.7,
       }),
-      claude: createCharacter({
+      claude: createAvatar({
         key: 'claude',
         label: 'CLAUDE SONNET',
-        x: -2.1,
-        z: 1.0,
+        accentHex: '#f97316',
+        style: 'claude_orb',
+        x: -3.4,
+        z: 1.65,
         rotY: 0,
-        skin: 0xf4c7a1,
-        hair: 0x78350f,
-        shirt: 0xfef3c7,
-        jacket: 0xd97706,
-        tie: 0x92400e,
+        sweater: 0xb84319,
+        pants: 0x431407,
         bobOffset: 3.4,
       }),
-      gemini: createCharacter({
+      gemini: createAvatar({
         key: 'gemini',
         label: 'GEMINI',
-        x: 1.1,
-        z: 1.0,
+        accentHex: '#3b82f6',
+        style: 'gemini_crystal',
+        x: 1.4,
+        z: 1.65,
         rotY: 0,
-        skin: 0xf8d5b8,
-        hair: 0x0f172a,
-        shirt: 0xe0f2fe,
-        jacket: 0x0284c7,
-        tie: 0x0369a1,
+        sweater: 0x1d4ed8,
+        pants: 0x172554,
         bobOffset: 4.1,
       }),
-      gpt: createCharacter({
+      gpt: createAvatar({
         key: 'gpt',
         label: 'GPT',
-        x: -2.1,
-        z: 4.2,
+        accentHex: '#e2e8f0',
+        style: 'gpt_poly',
+        x: -3.4,
+        z: 6.75,
         rotY: Math.PI,
-        skin: 0xe2a878,
-        hair: 0x1f2937,
-        shirt: 0xd1fae5,
-        jacket: 0x059669,
-        tie: 0x065f46,
+        sweater: 0x94a3b8,
+        pants: 0x334155,
         bobOffset: 4.9,
       }),
-      deepseek: createCharacter({
+      deepseek: createAvatar({
         key: 'deepseek',
         label: 'DEEPSEEK',
-        x: 1.1,
-        z: 4.2,
+        accentHex: '#22c55e',
+        style: 'deepseek_cube',
+        x: 1.4,
+        z: 6.75,
         rotY: Math.PI,
-        skin: 0xf5cba7,
-        hair: 0x1e1b4b,
-        shirt: 0xede9fe,
-        jacket: 0x7c3aed,
-        tie: 0x4c1d95,
-        glasses: true,
+        sweater: 0x15803d,
+        pants: 0x14532d,
         bobOffset: 5.5,
       }),
-      manager: createCharacter({
+      manager: createAvatar({
         key: 'manager',
-        label: 'AI MGR (GPT-5)',
-        x: 5.1,
-        z: 0.55,
-        rotY: -0.45,
-        skin: 0xf0c29e,
-        hair: 0xcbd5e1,
-        shirt: 0xfef3c7,
-        jacket: 0x111827,
-        tie: 0xfbbf24,
-        glasses: true,
+        label: 'GPT-5 MGR',
+        accentHex: '#fbbf24',
+        style: 'manager_spire',
+        x: 7.6,
+        z: 0.6,
+        rotY: -0.5,
+        sweater: 0xb47b3b, // Executive camel trench coat!
+        pants: 0x18181b,
+        tie: 0xdc2626,
         sleeping: true,
         bobOffset: 6.1,
       }),
-      michael: createCharacter({
+      michael: createAvatar({
         key: 'michael',
-        label: 'MICHAEL (BOSS)',
-        x: 8.5,
-        z: -4.15,
+        label: 'BOSS (HUMAN)',
+        accentHex: '#ef4444',
+        style: 'human_boss',
+        x: 12.4,
+        z: -6.9,
         rotY: 0,
-        skin: 0xf4c9a8,
-        hair: 0x111827,
-        shirt: 0xffffff,
-        jacket: 0x1e293b,
+        sweater: 0x1e293b,
+        pants: 0x0f172a,
         tie: 0xef4444,
         bobOffset: 6.8,
       }),
     };
 
-    // === BANDIT THE 3D GINGER CAT ===
+    // === BANDIT THE 3D GINGER CAT (Wanders wide open corridors!) ===
     const catGroup = new THREE.Group();
-    catGroup.position.set(-4.2, 0, -0.5);
-    addBox(catGroup, 0.65, 0.36, 0.36, 0xf97316, 0, 0.28, 0);
-    addBox(catGroup, 0.38, 0.34, 0.34, 0xfb923c, 0.38, 0.44, 0);
-    addBox(catGroup, 0.1, 0.14, 0.1, 0xea580c, 0.42, 0.65, -0.1);
-    addBox(catGroup, 0.1, 0.14, 0.1, 0xea580c, 0.42, 0.65, 0.1);
-    const catTail = addBox(catGroup, 0.42, 0.1, 0.1, 0xea580c, -0.45, 0.42, 0);
+    catGroup.position.set(-7.6, 0, -1.6);
+    addBox(catGroup, 0.72, 0.4, 0.4, 0xf97316, 0, 0.3, 0, { flatShading: true });
+    addBox(catGroup, 0.42, 0.38, 0.38, 0xfb923c, 0.42, 0.48, 0, { flatShading: true });
+    addBox(catGroup, 0.11, 0.16, 0.11, 0xea580c, 0.46, 0.72, -0.11);
+    addBox(catGroup, 0.11, 0.16, 0.11, 0xea580c, 0.46, 0.72, 0.11);
+    const catTail = addBox(catGroup, 0.46, 0.11, 0.11, 0xea580c, -0.5, 0.46, 0);
     scene.add(catGroup);
     catRef.current.group = catGroup;
     catRef.current.tail = catTail;
@@ -932,8 +1218,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       cameraStateRef.current.dragMoved += Math.hypot(dx, dy);
       cameraStateRef.current.targetAzimuth -= dx * 0.006;
       cameraStateRef.current.targetPolar = Math.max(
-        0.45,
-        Math.min(1.22, cameraStateRef.current.targetPolar - dy * 0.005)
+        0.42,
+        Math.min(1.2, cameraStateRef.current.targetPolar - dy * 0.005)
       );
     };
 
@@ -974,8 +1260,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
       cameraStateRef.current.targetDistance = Math.max(
-        16,
-        Math.min(36, cameraStateRef.current.targetDistance + e.deltaY * 0.015)
+        22,
+        Math.min(48, cameraStateRef.current.targetDistance + e.deltaY * 0.02)
       );
     };
 
@@ -989,10 +1275,10 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       const profiles: Record<string, InspectedEntity> = {
         dwight: {
           key: 'dwight',
-          title: 'DWIGHT — Security Officer',
+          title: 'DWIGHT — Security Officer AI',
           role: '4-Layer Threat Shield + VIP Triage',
           model: 'Magic Bytes + EICAR + URLhaus + Prompt-Injection Shield',
-          desc: 'Sits behind his Security Desk guarding the SMS door. Auto-replies with a malicious-content alert on threats, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager for VIP deals!',
+          desc: 'Sits behind his Security Desk guarding the SMS door. Auto-replies with a malicious-content warning on threats, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager on VIP deals!',
         },
         pam: {
           key: 'pam',
@@ -1046,14 +1332,14 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         },
         manager: {
           key: 'manager',
-          title: 'AI MANAGER — Sleeping High-Tier Supervisor',
-          role: 'VIP & Split-Jury Executive Oversight',
+          title: 'GPT-5 MANAGER — Sleeping Executive AI',
+          role: 'High-Tier VIP & Split-Jury Supervisor',
           model: models?.manager || 'openai/gpt-5',
-          desc: 'Naps in his leather recliner to save compute until Dwight detects a VIP / High-Importance message — then wakes up to audit all 4 jurors!',
+          desc: 'Naps in his leather recliner to save compute until Dwight detects a VIP / High-Importance message — then wakes up and walks to the table to audit all 4 jurors!',
         },
         michael: {
           key: 'michael',
-          title: 'MICHAEL — Regional Boss (Human-in-the-Loop)',
+          title: 'REGIONAL BOSS — Human-in-the-Loop',
           role: 'Executive Approval, Edit, Rewrite & No-Reply Order',
           model: 'Human Executive Authority',
           desc: 'Approves, edits, asks Pam to rewrite, blocks bad senders, or dismisses with a 1-click "Do Not Reply" order.',
@@ -1063,7 +1349,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           title: 'BANDIT — Office Mascot Cat',
           role: 'Chief Morale Officer',
           model: '100% Pure Ginger Tabby',
-          desc: 'Patrols the 3D bullpen, hisses at security threats, and celebrates every SMS truck dispatch.',
+          desc: 'Patrols the 3D corridors, hisses at security threats, and celebrates every SMS truck dispatch.',
         },
         truck: {
           key: 'truck',
@@ -1080,7 +1366,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         ag.bubble = ag.sleeping
           ? 'ZZZ... VIPs ONLY!'
           : quips?.[Math.floor(Math.random() * quips.length)] || 'AT YOUR SERVICE!';
-        ag.bubbleColor = ag.sleeping ? '#fbbf24' : '#38bdf8';
+        ag.bubbleColor = ag.sleeping ? '#fbbf24' : ag.accentHex;
         ag.bubbleTimer = 110;
       } else if (key === 'bandit') {
         catRef.current.bubble = 'PRRR! 🐱';
@@ -1089,7 +1375,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       setInspected(profiles[key] || null);
     };
 
-    // Ambient lively banter timer so the office feels ALIVE!
+    // Ambient lively office banter
     const banterInterval = window.setInterval(() => {
       const keys = Object.keys(AMBIENT_QUIPS);
       const pick = keys[Math.floor(Math.random() * keys.length)];
@@ -1105,7 +1391,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       if (a && a.bubbleTimer <= 0 && a.waypoints.length === 0) {
         const list = AMBIENT_QUIPS[pick];
         a.bubble = list[Math.floor(Math.random() * list.length)];
-        a.bubbleColor = a.sleeping ? '#93c5fd' : '#e2e8f0';
+        a.bubbleColor = a.sleeping ? '#93c5fd' : a.accentHex;
         a.bubbleTimer = 115;
       }
     }, 6500);
@@ -1128,58 +1414,57 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           b.timer--;
           const pulse = (Math.sin(frame * 0.35) + 1) * 0.5;
           bLight.color.setHex(b.color);
-          bLight.intensity = 1.2 + pulse * 2.8;
+          bLight.intensity = 1.4 + pulse * 3.0;
           const mat = bMesh.material as THREE.MeshStandardMaterial;
           mat.color.setHex(b.color);
           mat.emissive.setHex(b.color);
           mat.emissiveIntensity = 0.6 + pulse * 1.4;
         } else {
           bLight.color.setHex(0x22c55e);
-          bLight.intensity = 0.8;
+          bLight.intensity = 0.9;
           const mat = bMesh.material as THREE.MeshStandardMaterial;
           mat.color.setHex(0x22c55e);
           mat.emissive.setHex(0x22c55e);
-          mat.emissiveIntensity = 0.4;
+          mat.emissiveIntensity = 0.45;
         }
       }
 
-      // Spin table folder gently when active
       if (tableFolderRef.current?.visible) {
         tableFolderRef.current.rotation.y += 0.04;
-        tableFolderRef.current.position.y = 1.28 + Math.sin(frame * 0.12) * 0.08;
+        tableFolderRef.current.position.y = 1.32 + Math.sin(frame * 0.12) * 0.09;
       }
 
-      // Update 3D Truck
+      // Update 3D Delivery Truck
       const tr = truckRef.current;
       if (tr.group) {
         if (tr.state === 'loading') {
           tr.timer--;
           if (tr.timer <= 0) tr.state = 'driving_out';
         } else if (tr.state === 'driving_out') {
-          tr.group.position.x += 0.16;
+          tr.group.position.x += 0.2;
           tr.group.position.y = Math.abs(Math.sin(frame * 0.5)) * 0.05;
-          if (tr.group.position.x > 17) {
+          if (tr.group.position.x > 24) {
             tr.state = 'returning';
             if (tr.papers) tr.papers.visible = false;
           }
         } else if (tr.state === 'returning') {
-          tr.group.position.x -= 0.11;
+          tr.group.position.x -= 0.14;
           tr.group.position.y = Math.abs(Math.sin(frame * 0.4)) * 0.04;
-          if (tr.group.position.x <= 8.6) {
-            tr.group.position.x = 8.6;
+          if (tr.group.position.x <= 12.4) {
+            tr.group.position.x = 12.4;
             tr.group.position.y = 0;
             tr.state = 'parked';
           }
         }
       }
 
-      // Update Bandit the 3D Cat
+      // Update Bandit the 3D Cat (wide corridor patrol)
       const cat = catRef.current;
       if (cat.group && cat.tail) {
         const dist = cat.group.position.distanceTo(cat.target);
-        if (dist > 0.15) {
+        if (dist > 0.18) {
           const dir = cat.target.clone().sub(cat.group.position).normalize();
-          cat.group.position.addScaledVector(dir, 0.032);
+          cat.group.position.addScaledVector(dir, 0.036);
           cat.group.rotation.y = Math.atan2(-dir.z, dir.x);
           cat.group.position.y = Math.abs(Math.sin(frame * 0.25)) * 0.06;
         } else {
@@ -1187,37 +1472,37 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           cat.pauseTimer--;
           if (cat.pauseTimer <= 0) {
             const spots = [
-              new THREE.Vector3(-4.5, 0, -0.5),
-              new THREE.Vector3(-5.2, 0, 3.6),
-              new THREE.Vector3(3.8, 0, -2.5),
-              new THREE.Vector3(4.5, 0, 4.8),
-              new THREE.Vector3(-0.5, 0, -1.6),
+              new THREE.Vector3(-7.8, 0, -2.0),
+              new THREE.Vector3(-7.8, 0, 5.2),
+              new THREE.Vector3(-1.2, 0, -2.4),
+              new THREE.Vector3(6.2, 0, -2.4),
+              new THREE.Vector3(6.4, 0, 6.2),
             ];
             cat.target.copy(spots[Math.floor(Math.random() * spots.length)]);
             cat.pauseTimer = 140 + Math.floor(Math.random() * 140);
           }
         }
-        cat.tail.rotation.z = Math.sin(frame * 0.16) * 0.4;
+        cat.tail.rotation.z = Math.sin(frame * 0.16) * 0.42;
         if (cat.bubbleTimer > 0) cat.bubbleTimer--;
       }
 
-      // Update all 10 3D Agents
+      // Update all 10 3D Characters
       for (const a of Object.values(agentsRef.current)) {
         let walking = false;
         if (a.waypoints.length > 0) {
           const next = a.waypoints[0];
           const dist = a.group.position.distanceTo(next);
-          if (dist > 0.18) {
+          if (dist > 0.22) {
             walking = true;
             const dir = next.clone().sub(a.group.position).normalize();
-            a.group.position.addScaledVector(dir, 0.11);
+            a.group.position.addScaledVector(dir, 0.14);
             a.group.rotation.y = Math.atan2(dir.x, dir.z);
           } else {
             a.group.position.copy(next);
             a.waypoints.shift();
             if (a.waypoints.length === 0) {
               a.group.rotation.y = a.baseRotY;
-              if (a.group.position.distanceTo(a.homePos) < 0.3) {
+              if (a.group.position.distanceTo(a.homePos) < 0.35) {
                 a.folderMesh.visible = false;
               }
             }
@@ -1227,55 +1512,71 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         if (a.workingTimer > 0) a.workingTimer--;
         if (a.bubbleTimer > 0) a.bubbleTimer--;
 
+        // Visor glow intensifies when speaking/working, dims when sleeping!
+        if (a.visorMat) {
+          a.visorMat.emissiveIntensity = a.sleeping
+            ? 0.22
+            : a.workingTimer > 0 || a.bubbleTimer > 0
+              ? 1.65 + Math.sin(frame * 0.25) * 0.35
+              : 1.05;
+        }
+
         if (walking) {
-          const stride = Math.sin(frame * 0.35) * 0.45;
+          const stride = Math.sin(frame * 0.36) * 0.48;
           a.leftLeg.rotation.x = stride;
           a.rightLeg.rotation.x = -stride;
-          a.group.position.y = Math.abs(Math.sin(frame * 0.35)) * 0.08;
+          a.leftArm.rotation.x = -stride * 0.65;
+          a.rightArm.rotation.x = stride * 0.65;
+          a.group.position.y = Math.abs(Math.sin(frame * 0.36)) * 0.09;
           a.group.rotation.x = 0;
+          a.headGroup.rotation.x = 0;
         } else {
           a.leftLeg.rotation.x = 0;
           a.rightLeg.rotation.x = 0;
+          a.leftArm.rotation.x = a.workingTimer > 0 ? -0.45 + Math.sin(frame * 0.35) * 0.12 : 0;
+          a.rightArm.rotation.x = a.workingTimer > 0 ? -0.45 - Math.sin(frame * 0.35) * 0.12 : 0;
           a.group.position.y =
             a.workingTimer > 0
-              ? Math.abs(Math.sin(frame * 0.32 + a.bobOffset)) * 0.06
-              : Math.sin(frame * 0.05 + a.bobOffset) * 0.02;
-          // Sleeping Manager tilts back cozily in his leather recliner!
-          a.group.rotation.x = a.sleeping ? -0.35 : 0;
-          a.head.rotation.x = a.sleeping ? 0.25 + Math.sin(frame * 0.06) * 0.08 : 0;
+              ? Math.abs(Math.sin(frame * 0.3 + a.bobOffset)) * 0.06
+              : Math.sin(frame * 0.05 + a.bobOffset) * 0.025;
+          a.group.rotation.x = a.sleeping ? -0.34 : 0;
+          a.headGroup.rotation.x = a.sleeping ? 0.24 + Math.sin(frame * 0.05) * 0.08 : 0;
+          a.headGroup.rotation.y =
+            a.workingTimer > 0 ? Math.sin(frame * 0.12 + a.bobOffset) * 0.18 : 0;
         }
       }
 
       renderer.render(scene, camera);
 
-      // Project 3D positions -> HTML floating badges & bubbles every 3 frames for crisp 60fps
+      // Project 3D positions -> Anti-Overlap HTML floating labels & bubbles
       if (frame % 3 === 0) {
         const w = container.clientWidth || 1;
         const h = container.clientHeight || 1;
         const nextTags: ProjectedTag[] = [];
 
         for (const a of Object.values(agentsRef.current)) {
-          projVec.set(a.group.position.x, a.group.position.y + 2.65, a.group.position.z);
+          projVec.set(a.group.position.x, a.group.position.y + 3.05, a.group.position.z);
           projVec.project(camera);
-          const visible = projVec.z < 1;
           nextTags.push({
             key: a.key,
             label: a.label,
+            accentHex: a.accentHex,
             x: (projVec.x * 0.5 + 0.5) * w,
             y: (-projVec.y * 0.5 + 0.5) * h,
             sleeping: a.sleeping && a.waypoints.length === 0,
             bubble: a.bubbleTimer > 0 ? a.bubble : '',
             bubbleColor: a.bubbleColor,
-            visible,
+            visible: projVec.z < 1,
           });
         }
 
         if (cat.group) {
-          projVec.set(cat.group.position.x, cat.group.position.y + 1.0, cat.group.position.z);
+          projVec.set(cat.group.position.x, cat.group.position.y + 1.15, cat.group.position.z);
           projVec.project(camera);
           nextTags.push({
             key: 'bandit',
             label: 'BANDIT 🐱',
+            accentHex: '#fb923c',
             x: (projVec.x * 0.5 + 0.5) * w,
             y: (-projVec.y * 0.5 + 0.5) * h,
             sleeping: false,
@@ -1284,6 +1585,30 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
             visible: projVec.z < 1,
           });
         }
+
+        // Gentle 2D anti-overlap pass so labels NEVER collide even at steep orbit angles!
+        for (let pass = 0; pass < 3; pass++) {
+          for (let i = 0; i < nextTags.length; i++) {
+            for (let j = i + 1; j < nextTags.length; j++) {
+              const a = nextTags[i];
+              const bTag = nextTags[j];
+              if (!a.visible || !bTag.visible) continue;
+              const dx = bTag.x - a.x;
+              const dy = bTag.y - a.y;
+              if (Math.abs(dx) < 62 && Math.abs(dy) < 20) {
+                const push = (20 - Math.abs(dy)) * 0.52;
+                if (dy >= 0) {
+                  a.y -= push;
+                  bTag.y += push;
+                } else {
+                  a.y += push;
+                  bTag.y -= push;
+                }
+              }
+            }
+          }
+        }
+
         setTags(nextTags);
       }
 
@@ -1305,9 +1630,9 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   }, []);
 
   const resetCamera = () => {
-    cameraStateRef.current.targetAzimuth = 0.62;
-    cameraStateRef.current.targetPolar = 0.92;
-    cameraStateRef.current.targetDistance = 26;
+    cameraStateRef.current.targetAzimuth = 0.48;
+    cameraStateRef.current.targetPolar = 0.88;
+    cameraStateRef.current.targetDistance = 35.5;
   };
 
   const scoredTickets = tickets.filter((t) => t.avgOverallScore > 0);
@@ -1321,7 +1646,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   const speaker = currentEvent?.speaker || 'MINI OFFICE 3D HQ';
   const dialogText =
     currentEvent?.message ||
-    'Drag to orbit the 3D office! Click Pam to open the Customer Registry (CRM), click any AI agent to inspect them, or launch Live Multi-Client Test above.';
+    'Drag to orbit the 3D office! Click Pam to open the Customer Registry (CRM), click any AI bot to inspect their model, or launch Live Multi-Client Test above.';
   const pill = currentEvent?.statusPill || '3D LIVE • READY';
 
   return (
@@ -1372,8 +1697,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         </div>
       </div>
 
-      {/* 3D Viewport + Projected Floating Labels */}
-      <div className="w-full flex-1 min-h-0 relative bg-[#0b101d] overflow-hidden select-none">
+      {/* 3D Viewport + Anti-Overlap Floating Labels */}
+      <div className="w-full flex-1 min-h-0 relative bg-[#0b1120] overflow-hidden select-none">
         {webglError ? (
           <div className="h-full flex items-center justify-center text-slate-400 text-xs p-6 text-center">
             WebGL 3D is disabled in this browser — the AI pipeline, CRM, and Boss approval queue still work at 100%.
@@ -1382,7 +1707,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
         )}
 
-        {/* Floating 3D-Projected Labels & Speech Bubbles */}
+        {/* Projected Labels & Speech Bubbles */}
         <div className="pointer-events-none absolute inset-0 overflow-hidden">
           {tags.map(
             (t) =>
@@ -1402,7 +1727,10 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
                       {t.bubble}
                     </div>
                   )}
-                  <div className="px-1.5 py-0.5 rounded bg-slate-950/80 backdrop-blur-sm border border-slate-700/70 text-[9px] font-mono font-bold text-slate-100 whitespace-nowrap shadow">
+                  <div
+                    style={{ borderLeftColor: t.accentHex }}
+                    className="px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-700/70 border-l-[3px] text-[8.5px] font-mono font-bold text-slate-100 whitespace-nowrap shadow"
+                  >
                     {t.label}
                     {t.sleeping ? ' 💤' : ''}
                   </div>
