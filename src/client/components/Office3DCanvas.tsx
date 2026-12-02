@@ -31,11 +31,7 @@ type AvatarStyle =
   | 'gpt_poly'
   | 'deepseek_cube'
   | 'manager_spire'
-  | 'pam_grid'
-  | 'meta_visor'
-  | 'kimi_dome'
-  | 'dwight_tactical'
-  | 'human_boss';
+  | 'human_classic';
 
 interface Agent3D {
   key: string;
@@ -761,7 +757,12 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       rotY: number;
       sweater: number;
       pants: number;
+      shirt?: number;
       tie?: number;
+      skin?: number;
+      hair?: number;
+      glasses?: boolean;
+      headset?: boolean;
       sleeping?: boolean;
       bobOffset: number;
     }): Agent3D => {
@@ -781,235 +782,191 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           roughness: 0.2,
         });
 
+      const isHuman = cfg.style === 'human_classic';
+
       // Legs + dark shoes
-      const leftLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, -0.19, 0.42, 0, { flatShading: true });
-      const rightLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, 0.19, 0.42, 0, { flatShading: true });
+      const leftLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, -0.19, 0.42, 0, { flatShading: !isHuman });
+      const rightLeg = addBox(g, 0.3, 0.76, 0.3, cfg.pants, 0.19, 0.42, 0, { flatShading: !isHuman });
       addBox(g, 0.32, 0.14, 0.42, 0x0f172a, -0.19, 0.08, 0.05);
       addBox(g, 0.32, 0.14, 0.42, 0x0f172a, 0.19, 0.08, 0.05);
 
-      // Cozy Sweater / Coat Torso (slightly rounded faceted silhouette)
-      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.96, 8), flatMat(cfg.sweater, 0.85));
-      torso.position.set(0, 1.24, 0);
-      torso.scale.set(1.05, 1, 0.72);
-      torso.castShadow = true;
-      torso.receiveShadow = true;
-      g.add(torso);
+      let leftArm: THREE.Group;
+      let rightArm: THREE.Group;
+      const headGroup = new THREE.Group();
+      let visorMat: THREE.MeshStandardMaterial | undefined;
 
-      // Ribbed collar / lapel & tie
-      addBox(g, 0.46, 0.16, 0.4, cfg.style === 'manager_spire' || cfg.style === 'human_boss' ? 0xf8fafc : cfg.sweater, 0, 1.72, 0.02, {
-        flatShading: true,
-      });
-      if (cfg.tie) {
-        addBox(g, 0.12, 0.62, 0.08, cfg.tie, 0, 1.32, 0.34);
-      }
+      if (isHuman) {
+        // === CLASSIC STYLIZED OFFICE HUMAN FIGURINE (Dwight, Pam, Consultants, Boss) ===
+        addBox(g, 0.92, 0.96, 0.52, cfg.sweater, 0, 1.24, 0, { roughness: 0.55 });
+        if (cfg.shirt) {
+          addBox(g, 0.3, 0.9, 0.55, cfg.shirt, 0, 1.24, 0.02);
+        }
+        if (cfg.tie) {
+          addBox(g, 0.13, 0.68, 0.58, cfg.tie, 0, 1.2, 0.04);
+        }
 
-      // Iconic Agentes Dobles Dark Chest Nameplate!
-      addBox(g, 0.56, 0.22, 0.06, 0x0f172a, 0, 1.34, 0.35, { roughness: 0.4 });
-      addBox(g, 0.44, 0.06, 0.07, 0xf8fafc, 0, 1.34, 0.36, { emissive: 0xe2e8f0, emissiveIntensity: 0.35, castShadow: false });
+        const makeHumanArm = (side: -1 | 1) => {
+          const armGrp = new THREE.Group();
+          armGrp.position.set(side * 0.58, 1.56, 0);
+          addBox(armGrp, 0.24, 0.66, 0.28, cfg.sweater, 0, -0.32, 0, { roughness: 0.55 });
+          addBox(armGrp, 0.2, 0.18, 0.22, cfg.skin ?? 0xf4c9a8, 0, -0.7, 0, { roughness: 0.65 });
+          g.add(armGrp);
+          return armGrp;
+        };
+        leftArm = makeHumanArm(-1);
+        rightArm = makeHumanArm(1);
 
-      // Articulated Sweater Arms + White/Metallic Robot Hands
-      const makeArm = (side: -1 | 1) => {
-        const armGrp = new THREE.Group();
-        armGrp.position.set(side * 0.56, 1.56, 0);
-        const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.66, 7), flatMat(cfg.sweater, 0.85));
-        sleeve.position.y = -0.32;
-        sleeve.castShadow = true;
-        armGrp.add(sleeve);
-        const hand = new THREE.Mesh(
-          new THREE.IcosahedronGeometry(0.13, 0),
-          flatMat(cfg.style === 'human_boss' ? 0xf4c9a8 : 0xe2e8f0, 0.4, 0.2)
-        );
-        hand.position.y = -0.7;
-        armGrp.add(hand);
-        g.add(armGrp);
-        return armGrp;
-      };
-      const leftArm = makeArm(-1);
-      const rightArm = makeArm(1);
+        headGroup.position.set(0, 2.12, 0);
+        g.add(headGroup);
 
-      // Metallic Robot Neck Joint (for all AI bots!)
-      if (cfg.style !== 'human_boss') {
+        // Classic stylized human head + hair + eyes + optional glasses/headset
+        addBox(headGroup, 0.76, 0.74, 0.72, cfg.skin ?? 0xf4c9a8, 0, 0, 0, { roughness: 0.6 });
+        addBox(headGroup, 0.82, 0.26, 0.78, cfg.hair ?? 0x111827, 0, 0.38, -0.02, { roughness: 0.8 });
+        addBox(headGroup, 0.11, 0.11, 0.06, 0x0f172a, -0.17, 0.05, 0.36, { castShadow: false });
+        addBox(headGroup, 0.11, 0.11, 0.06, 0x0f172a, 0.17, 0.05, 0.36, { castShadow: false });
+        if (cfg.glasses) {
+          addBox(headGroup, 0.62, 0.16, 0.08, 0x334155, 0, 0.05, 0.39, { opacity: 0.68, castShadow: false });
+        }
+        if (cfg.headset) {
+          addBox(headGroup, 0.1, 0.3, 0.24, 0x1e293b, -0.42, -0.02, 0.1);
+          addBox(headGroup, 0.22, 0.06, 0.06, 0x0f172a, -0.26, -0.14, 0.36);
+        }
+      } else {
+        // === AGENTES DOBLES-STYLE LOW-POLY GEOMETRIC AI AVATAR (Center 4 Jury + GPT-5 Manager) ===
+        const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.42, 0.96, 8), flatMat(cfg.sweater, 0.85));
+        torso.position.set(0, 1.24, 0);
+        torso.scale.set(1.05, 1, 0.72);
+        torso.castShadow = true;
+        torso.receiveShadow = true;
+        g.add(torso);
+
+        addBox(g, 0.46, 0.16, 0.4, cfg.style === 'manager_spire' ? 0xf8fafc : cfg.sweater, 0, 1.72, 0.02, {
+          flatShading: true,
+        });
+        if (cfg.tie) {
+          addBox(g, 0.12, 0.62, 0.08, cfg.tie, 0, 1.32, 0.34);
+        }
+
+        // Iconic Dark Chest Nameplate
+        addBox(g, 0.56, 0.22, 0.06, 0x0f172a, 0, 1.34, 0.35, { roughness: 0.4 });
+        addBox(g, 0.44, 0.06, 0.07, 0xf8fafc, 0, 1.34, 0.36, {
+          emissive: 0xe2e8f0,
+          emissiveIntensity: 0.35,
+          castShadow: false,
+        });
+
+        const makeBotArm = (side: -1 | 1) => {
+          const armGrp = new THREE.Group();
+          armGrp.position.set(side * 0.56, 1.56, 0);
+          const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.13, 0.66, 7), flatMat(cfg.sweater, 0.85));
+          sleeve.position.y = -0.32;
+          sleeve.castShadow = true;
+          armGrp.add(sleeve);
+          const hand = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13, 0), flatMat(0xe2e8f0, 0.4, 0.2));
+          hand.position.y = -0.7;
+          armGrp.add(hand);
+          g.add(armGrp);
+          return armGrp;
+        };
+        leftArm = makeBotArm(-1);
+        rightArm = makeBotArm(1);
+
+        // Metallic robot neck
         const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 0.26, 8), flatMat(0x334155, 0.35, 0.7));
         neck.position.set(0, 1.84, 0);
         g.add(neck);
-      } else {
-        const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.15, 0.22, 8), flatMat(0xf4c9a8, 0.7));
-        neck.position.set(0, 1.82, 0);
-        g.add(neck);
-      }
 
-      // === DISTINCTIVE HEAD PER AI (Agentes Dobles Style!) ===
-      const headGroup = new THREE.Group();
-      headGroup.position.set(0, 2.28, 0);
-      g.add(headGroup);
+        headGroup.position.set(0, 2.28, 0);
+        g.add(headGroup);
 
-      let visorMat: THREE.MeshStandardMaterial | undefined;
-
-      switch (cfg.style) {
-        case 'claude_orb': {
-          // Terracotta faceted icosahedron + wide glowing cream visor + white ear-pods!
-          const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), flatMat(0xd95f2b, 0.55));
-          orb.castShadow = true;
-          headGroup.add(orb);
-          visorMat = glowMat(0xfff1dc, 1.1);
-          const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.16), visorMat);
-          visor.position.set(0, 0.02, 0.37);
-          headGroup.add(visor);
-          // Ear pods
-          const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 8), flatMat(0xf1f5f9, 0.4));
-          earL.rotation.z = Math.PI / 2;
-          earL.position.set(-0.46, 0, 0);
-          headGroup.add(earL);
-          const earR = earL.clone();
-          earR.position.x = 0.46;
-          headGroup.add(earR);
-          break;
-        }
-
-        case 'gemini_crystal': {
-          // Iconic Royal Blue Pointed Crystal Bipyramid + Two Vertical Glowing Eyes (| |)!
-          const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.78, 4), flatMat(0x2563eb, 0.35, 0.25));
-          topCone.position.y = 0.24;
-          topCone.rotation.y = Math.PI / 4;
-          topCone.castShadow = true;
-          headGroup.add(topCone);
-          const botCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.36, 4), flatMat(0x1d4ed8, 0.35, 0.25));
-          botCone.position.y = -0.33;
-          botCone.rotation.x = Math.PI;
-          botCone.rotation.y = Math.PI / 4;
-          botCone.castShadow = true;
-          headGroup.add(botCone);
-          visorMat = glowMat(0xe0f2fe, 1.4);
-          const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.08), visorMat);
-          eyeL.position.set(-0.11, -0.06, 0.33);
-          headGroup.add(eyeL);
-          const eyeR = eyeL.clone();
-          eyeR.position.x = 0.11;
-          headGroup.add(eyeR);
-          break;
-        }
-
-        case 'gpt_poly': {
-          // Matte Silver-Gray Faceted Octagonal Polyhedron + Horizontal Glowing White Visor Slit!
-          const poly = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), flatMat(0xd1d5db, 0.45, 0.18));
-          poly.scale.set(0.95, 1.05, 0.92);
-          poly.castShadow = true;
-          headGroup.add(poly);
-          visorMat = glowMat(0xffffff, 1.3);
-          const slit = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.14), visorMat);
-          slit.position.set(0, -0.02, 0.36);
-          headGroup.add(slit);
-          break;
-        }
-
-        case 'deepseek_cube': {
-          // Vibrant Emerald-Green Faceted Box Head + Vertical Top Antenna + Glowing White Visor!
-          const cube = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.66, 0.66), flatMat(0x22c55e, 0.45, 0.15));
-          cube.castShadow = true;
-          headGroup.add(cube);
-          const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.32, 6), flatMat(0x16a34a, 0.4));
-          stem.position.y = 0.48;
-          headGroup.add(stem);
-          const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), glowMat(0x86efac, 1.2));
-          tip.position.y = 0.66;
-          headGroup.add(tip);
-          visorMat = glowMat(0xf0fdf4, 1.3);
-          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.1), visorMat);
-          bar.position.set(0, 0.02, 0.32);
-          headGroup.add(bar);
-          break;
-        }
-
-        case 'manager_spire': {
-          // Dramatic Center Commander Silhouette (Obsidian Tall Diamond Spire + Glowing Vertical Gold/Amber Visor!)
-          const topSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.96, 4), flatMat(0x18181b, 0.25, 0.45));
-          topSpire.position.y = 0.34;
-          topSpire.rotation.y = Math.PI / 4;
-          topSpire.castShadow = true;
-          headGroup.add(topSpire);
-          const botSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.42, 4), flatMat(0x09090b, 0.25, 0.45));
-          botSpire.position.y = -0.35;
-          botSpire.rotation.x = Math.PI;
-          botSpire.rotation.y = Math.PI / 4;
-          botSpire.castShadow = true;
-          headGroup.add(botSpire);
-          visorMat = glowMat(0xfbbf24, cfg.sleeping ? 0.25 : 1.8);
-          const vSlit = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.12), visorMat);
-          vSlit.position.set(0, 0.02, 0.34);
-          headGroup.add(vSlit);
-          break;
-        }
-
-        case 'pam_grid': {
-          // Pastel Rose-Pink Faceted Cube Head (Qwen-inspired!) with Glowing 3x3 Pixel Grid + Reception Headset!
-          const head = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.68, 0.64), flatMat(0xec4899, 0.45));
-          head.castShadow = true;
-          headGroup.add(head);
-          visorMat = glowMat(0xfdf2f8, 1.25);
-          for (let gx = -1; gx <= 1; gx++) {
-            for (let gy = -1; gy <= 1; gy++) {
-              const dot = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.08), visorMat);
-              dot.position.set(gx * 0.16, gy * 0.15, 0.32);
-              headGroup.add(dot);
-            }
+        switch (cfg.style) {
+          case 'claude_orb': {
+            const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 1), flatMat(0xd95f2b, 0.55));
+            orb.castShadow = true;
+            headGroup.add(orb);
+            visorMat = glowMat(0xfff1dc, 1.1);
+            const visor = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.22, 0.16), visorMat);
+            visor.position.set(0, 0.02, 0.37);
+            headGroup.add(visor);
+            const earL = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.12, 8), flatMat(0xf1f5f9, 0.4));
+            earL.rotation.z = Math.PI / 2;
+            earL.position.set(-0.46, 0, 0);
+            headGroup.add(earL);
+            const earR = earL.clone();
+            earR.position.x = 0.46;
+            headGroup.add(earR);
+            break;
           }
-          // Cute reception mic boom
-          const mic = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.26, 0.26), flatMat(0x1e293b, 0.4));
-          mic.position.set(-0.4, -0.08, 0.14);
-          headGroup.add(mic);
-          break;
-        }
 
-        case 'meta_visor': {
-          // Sleek Teal-Cyan Octagonal Head + Wide Glowing Cyan Visor!
-          const head = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.4, 0.66, 8), flatMat(0x06b6d4, 0.4));
-          head.castShadow = true;
-          headGroup.add(head);
-          visorMat = glowMat(0xcffafe, 1.3);
-          const v = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 0.14), visorMat);
-          v.position.set(0, 0.02, 0.34);
-          headGroup.add(v);
-          break;
-        }
+          case 'gemini_crystal': {
+            const topCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.78, 4), flatMat(0x2563eb, 0.35, 0.25));
+            topCone.position.y = 0.24;
+            topCone.rotation.y = Math.PI / 4;
+            topCone.castShadow = true;
+            headGroup.add(topCone);
+            const botCone = new THREE.Mesh(new THREE.ConeGeometry(0.44, 0.36, 4), flatMat(0x1d4ed8, 0.35, 0.25));
+            botCone.position.y = -0.33;
+            botCone.rotation.x = Math.PI;
+            botCone.rotation.y = Math.PI / 4;
+            botCone.castShadow = true;
+            headGroup.add(botCone);
+            visorMat = glowMat(0xe0f2fe, 1.4);
+            const eyeL = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.08), visorMat);
+            eyeL.position.set(-0.11, -0.06, 0.33);
+            headGroup.add(eyeL);
+            const eyeR = eyeL.clone();
+            eyeR.position.x = 0.11;
+            headGroup.add(eyeR);
+            break;
+          }
 
-        case 'kimi_dome': {
-          // Warm Golden-Amber Faceted Dome Head + Glowing Smile/Visor!
-          const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.44, 1), flatMat(0xf59e0b, 0.45));
-          head.castShadow = true;
-          headGroup.add(head);
-          visorMat = glowMat(0xfef3c7, 1.25);
-          const v = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.14, 0.14), visorMat);
-          v.position.set(0, -0.02, 0.36);
-          headGroup.add(v);
-          break;
-        }
+          case 'gpt_poly': {
+            const poly = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), flatMat(0xd1d5db, 0.45, 0.18));
+            poly.scale.set(0.95, 1.05, 0.92);
+            poly.castShadow = true;
+            headGroup.add(poly);
+            visorMat = glowMat(0xffffff, 1.3);
+            const slit = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.14), visorMat);
+            slit.position.set(0, -0.02, 0.36);
+            headGroup.add(slit);
+            break;
+          }
 
-        case 'dwight_tactical': {
-          // Tactical Security Officer Faceted Hex Head + Glowing Scanner Visor + Rim Cap!
-          const head = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.4, 0.68, 6), flatMat(0xca8a04, 0.45, 0.2));
-          head.castShadow = true;
-          headGroup.add(head);
-          const visorBand = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.22, 0.2), flatMat(0x0f172a, 0.2, 0.6));
-          visorBand.position.set(0, 0.04, 0.28);
-          headGroup.add(visorBand);
-          visorMat = glowMat(0xfef08a, 1.4);
-          const scanner = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.09, 0.1), visorMat);
-          scanner.position.set(0, 0.04, 0.36);
-          headGroup.add(scanner);
-          break;
-        }
+          case 'deepseek_cube': {
+            const cube = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.66, 0.66), flatMat(0x22c55e, 0.45, 0.15));
+            cube.castShadow = true;
+            headGroup.add(cube);
+            const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.32, 6), flatMat(0x16a34a, 0.4));
+            stem.position.y = 0.48;
+            headGroup.add(stem);
+            const tip = new THREE.Mesh(new THREE.SphereGeometry(0.08, 6, 6), glowMat(0x86efac, 1.2));
+            tip.position.y = 0.66;
+            headGroup.add(tip);
+            visorMat = glowMat(0xf0fdf4, 1.3);
+            const bar = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.11, 0.1), visorMat);
+            bar.position.set(0, 0.02, 0.32);
+            headGroup.add(bar);
+            break;
+          }
 
-        case 'human_boss': {
-          // Stylized Low-Poly Human Executive Boss (Michael) so he contrasts cleanly with the AI bots!
-          const head = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 1), flatMat(0xf4c9a8, 0.7));
-          head.castShadow = true;
-          headGroup.add(head);
-          const hair = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.26, 0.74), flatMat(0x111827, 0.8));
-          hair.position.set(0, 0.3, -0.04);
-          headGroup.add(hair);
-          addBox(headGroup, 0.1, 0.1, 0.06, 0x0f172a, -0.15, 0.04, 0.38, { castShadow: false });
-          addBox(headGroup, 0.1, 0.1, 0.06, 0x0f172a, 0.15, 0.04, 0.38, { castShadow: false });
-          break;
+          case 'manager_spire': {
+            const topSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.96, 4), flatMat(0x18181b, 0.25, 0.45));
+            topSpire.position.y = 0.34;
+            topSpire.rotation.y = Math.PI / 4;
+            topSpire.castShadow = true;
+            headGroup.add(topSpire);
+            const botSpire = new THREE.Mesh(new THREE.ConeGeometry(0.48, 0.42, 4), flatMat(0x09090b, 0.25, 0.45));
+            botSpire.position.y = -0.35;
+            botSpire.rotation.x = Math.PI;
+            botSpire.rotation.y = Math.PI / 4;
+            botSpire.castShadow = true;
+            headGroup.add(botSpire);
+            visorMat = glowMat(0xfbbf24, cfg.sleeping ? 0.25 : 1.8);
+            const vSlit = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.44, 0.12), visorMat);
+            vSlit.position.set(0, 0.02, 0.34);
+            headGroup.add(vSlit);
+            break;
+          }
         }
       }
 
@@ -1045,54 +1002,70 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     };
 
     // Widely spaced positions across our 34 x 22 3D floor — ZERO crowding!
+    // Human staff (Dwight, Pam, Brand/Msg Consultants, Boss) keep classic stylized human shapes;
+    // Center AIs (Claude Sonnet, Gemini, GPT, DeepSeek, GPT-5 Manager) have Agentes Dobles geometric AI avatars!
     agentsRef.current = {
       dwight: createAvatar({
         key: 'dwight',
         label: 'DWIGHT (SEC)',
         accentHex: '#facc15',
-        style: 'dwight_tactical',
+        style: 'human_classic',
         x: -12.0,
-        z: -7.1, // Seated BEHIND his security desk with wide clearance!
+        z: -7.1, // Seated BEHIND his security desk!
         rotY: 0,
-        sweater: 0xca8a04,
-        pants: 0x3f2e17,
-        tie: 0x451a03,
+        sweater: 0xeab308,
+        pants: 0x1e293b,
+        tie: 0x713f12,
+        skin: 0xf7cfa9,
+        hair: 0x6b4423,
+        glasses: true,
         bobOffset: 0,
       }),
       pam: createAvatar({
         key: 'pam',
         label: 'PAM (CRM)',
         accentHex: '#f472b6',
-        style: 'pam_grid',
+        style: 'human_classic',
         x: -12.0,
         z: 5.4, // Seated BEHIND reception desk!
         rotY: Math.PI,
-        sweater: 0xdb2777,
-        pants: 0x831843,
+        sweater: 0xec4899,
+        shirt: 0xf9a8d4,
+        pants: 0x1e293b,
+        skin: 0xfad7bc,
+        hair: 0x9a4d24,
+        headset: true,
         bobOffset: 1.1,
       }),
       brand_ver: createAvatar({
         key: 'brand_ver',
         label: 'BRAND QA',
-        accentHex: '#22d3ee',
-        style: 'meta_visor',
+        accentHex: '#38bdf8',
+        style: 'human_classic',
         x: -4.2,
         z: -6.7,
         rotY: 0,
-        sweater: 0x0e7490,
-        pants: 0x164e63,
+        sweater: 0x38bdf8,
+        pants: 0x1e293b,
+        tie: 0x0369a1,
+        skin: 0xf1c29b,
+        hair: 0x1e293b,
         bobOffset: 2.0,
       }),
       msg_ver: createAvatar({
         key: 'msg_ver',
         label: 'MSG QA',
-        accentHex: '#fbbf24',
-        style: 'kimi_dome',
+        accentHex: '#f59e0b',
+        style: 'human_classic',
         x: 1.8,
         z: -6.7,
         rotY: 0,
-        sweater: 0xd97706,
-        pants: 0x78350f,
+        sweater: 0xf59e0b,
+        pants: 0x1e293b,
+        tie: 0x92400e,
+        skin: 0xd99b6c,
+        hair: 0x111827,
+        glasses: true,
         bobOffset: 2.7,
       }),
       claude: createAvatar({
@@ -1159,15 +1132,18 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       }),
       michael: createAvatar({
         key: 'michael',
-        label: 'BOSS (HUMAN)',
+        label: 'MICHAEL (BOSS)',
         accentHex: '#ef4444',
-        style: 'human_boss',
+        style: 'human_classic',
         x: 12.4,
         z: -6.9,
         rotY: 0,
         sweater: 0x1e293b,
+        shirt: 0xffffff,
         pants: 0x0f172a,
         tie: 0xef4444,
+        skin: 0xf4c9a8,
+        hair: 0x111827,
         bobOffset: 6.8,
       }),
     };
