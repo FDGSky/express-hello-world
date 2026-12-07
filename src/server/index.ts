@@ -68,12 +68,13 @@ async function startServer() {
     })
   );
 
-  // General API rate limit to protect AI quotas
+  // General API rate limit to protect AI quotas (skip /auth/unlock which has its own strict limiter)
   app.use(
     '/api',
     rateLimit({
       windowMs: 60 * 1000,
       max: 120,
+      skip: (req) => req.path === '/auth/unlock',
       standardHeaders: true,
       legacyHeaders: false,
     })
