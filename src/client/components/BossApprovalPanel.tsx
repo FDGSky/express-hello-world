@@ -3,6 +3,8 @@ import {
   Ban,
   BellOff,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   Edit3,
   RefreshCw,
@@ -52,6 +54,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
   const [rewriteNote, setRewriteNote] = useState('');
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [expandedJuryIds, setExpandedJuryIds] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<'pending' | 'rejected' | 'all'>('pending');
 
   const pendingCount = tickets.filter((t) => t.status === 'pending_boss').length;
@@ -106,23 +109,26 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
   );
 
   return (
-    <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-[540px] lg:min-h-[620px]">
+    <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-[520px] lg:min-h-0">
       {/* Boss Header */}
-      <div className="bg-[#162033] px-3.5 py-3 border-b border-slate-700 space-y-2">
+      <div className="bg-[#162033] px-3.5 py-2.5 border-b border-slate-700 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold shadow">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-amber-500 flex items-center justify-center text-slate-950 font-extrabold shadow shrink-0">
               <Smartphone className="w-4 h-4" />
             </div>
-            <div>
-              <div className="font-bold text-xs text-amber-400">3. BOSS APPROVAL QUEUE</div>
-              <div className="text-[10px] text-slate-400">Approve • Edit • No Reply • Block</div>
+            <div className="min-w-0">
+              <div className="font-bold text-xs text-amber-400 truncate">3. BOSS APPROVAL QUEUE</div>
+              <div className="text-[10px] text-slate-400 whitespace-nowrap">
+                Approve • Edit • Silence • Block
+              </div>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {rejectedCount > 0 && (
               <button
                 type="button"
+                aria-label="Export rejected and quarantined chats to CSV"
                 onClick={exportRejectedCsv}
                 title="Export Rejected & Quarantined Chats to CSV"
                 className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[10px] font-bold text-rose-300 flex items-center gap-1"
@@ -130,7 +136,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 <Download className="w-3 h-3" /> CSV
               </button>
             )}
-            <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs">
+            <span className="px-2 py-0.5 rounded-full bg-amber-500 text-slate-950 font-extrabold text-xs">
               {pendingCount}
             </span>
           </div>
@@ -200,6 +206,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
           const isEditing = editingId === t.id;
           const isRewriting = rewriteId === t.id;
           const isRejecting = rejectingId === t.id;
+          const juryOpen = Boolean(expandedJuryIds[t.id]);
           const blocked = isPhoneBlocked(t.orgSlug, t.customerPhone);
           const avgTone = t.avgToneScore || t.avgOverallScore;
           const avgPolicy = t.avgPolicyScore || t.avgBrandScore;
@@ -207,7 +214,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
           return (
             <div
               key={t.id}
-              className={`rounded-xl border p-3 space-y-2.5 shadow-md ${
+              className={`rounded-xl border p-2.5 space-y-2 shadow-md ${
                 isPending
                   ? 'bg-[#162033] border-amber-500/60'
                   : t.status === 'quarantined' || t.status === 'rejected'
@@ -217,7 +224,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
             >
               {/* Card Header */}
               <div className="flex items-start justify-between gap-2">
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="font-mono font-extrabold text-amber-300">{t.ticketCode}</span>
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] font-bold text-slate-200">
@@ -237,7 +244,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                   </div>
                 </div>
                 <span
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase shrink-0 ${
+                  className={`px-2 py-0.5 rounded-full text-[9.5px] font-extrabold uppercase shrink-0 ${
                     t.status === 'pending_boss'
                       ? 'bg-amber-500 text-slate-950'
                       : t.status === 'auto_sent' || t.status === 'approved_sent'
@@ -249,7 +256,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </span>
               </div>
 
-              {/* Rejected / Quarantined Reason Banner + Block Sender Action */}
+              {/* Rejected / Quarantined Reason Banner + Block Sender */}
               {(t.status === 'rejected' || t.status === 'quarantined') && (
                 <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 p-2 text-[11px] text-rose-200 space-y-1.5">
                   <div className="font-extrabold text-rose-300">
@@ -272,21 +279,31 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     }`}
                   >
                     <Ban className="w-3 h-3" />
-                    {blocked ? `Unblock Sender (${t.customerPhone})` : `Block Sender Number (${t.customerPhone})`}
+                    {blocked ? `Unblock Sender (${t.customerPhone})` : `Block Sender (${t.customerPhone})`}
                   </button>
                 </div>
               )}
 
               {/* Customer Incoming Message */}
-              <div className="rounded-lg bg-[#0b111c] p-2 border border-slate-700/80 space-y-1.5">
-                <div className="text-[10px] font-bold text-slate-400">CUSTOMER SMS:</div>
-                <div className="text-slate-200 leading-snug">{t.incomingText}</div>
+              <div className="rounded-lg bg-[#0b111c] p-2 border border-slate-700/80 space-y-1">
+                <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                  <span>CUSTOMER SMS:</span>
+                  <span className="flex items-center gap-1 font-semibold">
+                    {t.securityVerdict === 'safe' ? (
+                      <ShieldCheck className="w-3 h-3 text-emerald-400" />
+                    ) : (
+                      <ShieldAlert className="w-3 h-3 text-rose-400" />
+                    )}
+                    {t.securityVerdict.toUpperCase()}
+                  </span>
+                </div>
+                <div className="text-slate-200 leading-snug break-words">{t.incomingText}</div>
                 {t.attachments.length > 0 && (
                   <div className="flex flex-wrap gap-1.5 pt-1">
                     {t.attachments.map((att) => (
                       <div
                         key={att.id}
-                        className={`flex items-center gap-1.5 rounded-lg p-1.5 border text-[10px] ${
+                        className={`flex items-center gap-1.5 rounded-lg p-1 border text-[10px] ${
                           att.verdict === 'blocked'
                             ? 'bg-rose-950/60 border-rose-500/50 text-rose-200'
                             : 'bg-slate-900 border-emerald-500/40 text-slate-200'
@@ -296,12 +313,12 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                           <img
                             src={att.previewDataUrl}
                             alt={att.filename}
-                            className="w-11 h-11 object-cover rounded border border-slate-600"
+                            className="w-9 h-9 object-cover rounded border border-slate-600"
                           />
                         ) : (
                           <span className="px-1.5 py-1 rounded bg-slate-800 font-mono text-[9px]">FILE</span>
                         )}
-                        <div className="min-w-0 max-w-[140px]">
+                        <div className="min-w-0 max-w-[130px]">
                           <div className="font-bold truncate">{att.filename}</div>
                           <div className="text-[9px] text-slate-400">
                             {(att.sizeBytes / 1024).toFixed(1)} KB • {att.verdict.toUpperCase()}
@@ -313,108 +330,9 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 )}
               </div>
 
-              {/* Security Guard Summary */}
-              <div className="flex items-center justify-between gap-2 text-[10px] px-2 py-1 rounded bg-slate-900/90 border border-slate-700">
-                <span className="flex items-center gap-1 font-bold">
-                  {t.securityVerdict === 'safe' ? (
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  ) : (
-                    <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
-                  )}
-                  Dwight Security: {t.securityVerdict.toUpperCase()}
-                </span>
-                <span className="text-slate-400">
-                  {t.securityScans.length} scan(s) • {t.attachments.length} file(s)
-                </span>
-              </div>
-
-              {/* 4-AI Jury Panel — Total Overall + 4 Specific Concordance Pillars! */}
-              {t.juryVerdicts.length > 0 && (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-extrabold">
-                    <span className="text-sky-300">⚖️ 4-AI JURY CONCORDANCE</span>
-                    <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-mono">
-                      TOTAL {t.avgOverallScore}%
-                    </span>
-                  </div>
-
-                  {/* 4 Specific Pillar Concordance Bars */}
-                  <div className="grid grid-cols-2 gap-1">
-                    <PillarBar label="1. Brand Voice" score={t.avgBrandScore} color="bg-amber-400" />
-                    <PillarBar label="2. Chat Context" score={t.avgContextScore} color="bg-sky-400" />
-                    <PillarBar label="3. Sales Tone" score={avgTone} color="bg-emerald-400" />
-                    <PillarBar label="4. Policy & Risk" score={avgPolicy} color="bg-purple-400" />
-                  </div>
-
-                  {/* Individual Juror Votes + per-pillar scores */}
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {t.juryVerdicts.map((v) => (
-                      <div
-                        key={v.jurorId}
-                        title={`${v.modelId} — ${v.reasoning}`}
-                        className="rounded-lg bg-[#0b111c] border border-slate-700/80 px-2 py-1.5 text-[10px]"
-                      >
-                        <div className="flex items-center justify-between font-bold gap-1">
-                          <span className="uppercase text-slate-200 flex items-center gap-1">
-                            {v.jurorId}
-                            <span
-                              className={`text-[8px] px-1 rounded ${
-                                v.simulated
-                                  ? 'bg-amber-500/20 text-amber-300'
-                                  : 'bg-emerald-500/20 text-emerald-300'
-                              }`}
-                            >
-                              {v.simulated ? 'SIM' : 'LIVE'}
-                            </span>
-                          </span>
-                          <span className={v.vote === 'approve' ? 'text-emerald-400' : 'text-amber-400'}>
-                            {v.overallScore}% {v.vote === 'approve' ? '✓' : '⚠'}
-                          </span>
-                        </div>
-                        <div className="font-mono text-[8.5px] text-slate-400 mt-0.5">
-                          B:{v.brandScore}% • C:{v.contextScore}% • T:{v.toneScore ?? v.overallScore}% • P:
-                          {v.policyScore ?? v.brandScore}%
-                        </div>
-                        <div className="text-[9.5px] text-slate-300 leading-snug mt-0.5 line-clamp-2">
-                          {v.reasoning}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* High-Tier Sleeping Manager AI Oversight Verdict */}
-              {t.managerVerdict && (
-                <div className="rounded-lg bg-amber-950/40 border border-amber-400/60 p-2 space-y-1 text-[10px]">
-                  <div className="flex items-center justify-between gap-1 font-extrabold">
-                    <span className="text-amber-300 flex items-center gap-1">
-                      ⚡ GPT-5 MANAGER OVERSIGHT
-                      <span
-                        className={`text-[8px] px-1 rounded ${
-                          t.managerVerdict.simulated
-                            ? 'bg-amber-500/20 text-amber-200'
-                            : 'bg-emerald-500/25 text-emerald-300'
-                        }`}
-                      >
-                        {t.managerVerdict.simulated ? 'SIM' : 'LIVE'}
-                      </span>
-                    </span>
-                    <span className={t.managerVerdict.decision === 'approve' ? 'text-emerald-300' : 'text-amber-300'}>
-                      {t.managerVerdict.score}% • {t.managerVerdict.decision.toUpperCase()}
-                    </span>
-                  </div>
-                  <div className="text-[9px] text-amber-200/80 flex items-center justify-between gap-1">
-                    <span className="truncate font-mono">{t.managerVerdict.modelId}</span>
-                    <span className="truncate text-amber-300/90">{t.managerVerdict.wokeReason}</span>
-                  </div>
-                  <div className="text-[10px] text-amber-100 leading-snug">{t.managerVerdict.oversightNote}</div>
-                </div>
-              )}
-
-              {/* Proposed Draft Reply */}
+              {/* Proposed Draft Reply — placed HIGH so Boss sees draft + action buttons immediately! */}
               {t.draftReply && (
-                <div className="rounded-lg bg-[#0d1829] p-2.5 border border-sky-500/30 space-y-1">
+                <div className="rounded-lg bg-[#0d1829] p-2 border border-sky-500/35 space-y-1">
                   <div className="text-[10px] font-bold text-sky-400">
                     {t.finalReply ? 'SENT REPLY:' : 'PROPOSED AI DRAFT:'}
                   </div>
@@ -422,6 +340,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                     <div className="space-y-1">
                       <textarea
                         rows={4}
+                        aria-label="Edit outgoing SMS reply"
                         value={editDraft}
                         onChange={(e) => setEditDraft(e.target.value)}
                         className="w-full rounded bg-[#080e19] border border-sky-500 p-2 text-xs text-white focus:outline-none"
@@ -431,21 +350,22 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                       </div>
                     </div>
                   ) : (
-                    <div className="text-slate-100 leading-snug whitespace-pre-wrap">
+                    <div className="text-slate-100 leading-snug whitespace-pre-wrap break-words">
                       {t.finalReply || t.draftReply}
                     </div>
                   )}
                 </div>
               )}
 
-              {/* Boss Rewrite Form */}
+              {/* Boss Action Buttons IMMEDIATELY ABOVE THE FOLD for pending tickets! */}
               {isPending && isRewriting && (
                 <div className="space-y-1.5">
                   <input
                     type="text"
+                    aria-label="Boss rewrite instruction"
                     value={rewriteNote}
                     onChange={(e) => setRewriteNote(e.target.value)}
-                    placeholder="Boss instruction (e.g., Offer Saturday 9 AM EST instead)..."
+                    placeholder="Instruction (e.g., Reply in English, offer 12/06/2026)..."
                     className="w-full rounded bg-[#080e19] border border-indigo-500 px-2.5 py-1.5 text-xs text-white focus:outline-none"
                   />
                   <div className="flex gap-1.5">
@@ -476,12 +396,9 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </div>
               )}
 
-              {/* Boss Rejection Reason Form */}
               {isPending && isRejecting && (
-                <div className="space-y-2 rounded-lg bg-rose-950/40 border border-rose-500/50 p-2.5">
-                  <div className="text-[10px] font-extrabold text-rose-300">
-                    REJECTION REASON (Saved to Log):
-                  </div>
+                <div className="space-y-2 rounded-lg bg-rose-950/40 border border-rose-500/50 p-2">
+                  <div className="text-[10px] font-extrabold text-rose-300">REJECTION REASON:</div>
                   <div className="flex flex-wrap gap-1">
                     {QUICK_REJECT_REASONS.map((tag) => (
                       <button
@@ -500,6 +417,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                   </div>
                   <input
                     type="text"
+                    aria-label="Custom rejection reason"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="Or type custom reason..."
@@ -533,9 +451,8 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 </div>
               )}
 
-              {/* Boss Action Buttons (Including 1-Click DO NOT REPLY Order!) */}
               {isPending && !isRewriting && !isRejecting && (
-                <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <div className="grid grid-cols-2 gap-1.5">
                   {isEditing ? (
                     <>
                       <button
@@ -567,7 +484,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => onDecision({ ticketId: t.id, action: 'approve' })}
-                        className="col-span-2 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
+                        className="col-span-2 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow"
                       >
                         <CheckCircle2 className="w-4 h-4" />
                         {isBusy ? 'Dispatching...' : 'Approve & Dispatch 3D Truck'}
@@ -597,7 +514,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                       <button
                         type="button"
                         disabled={isBusy}
-                        title="Order zero reply: dismiss this ticket without sending any SMS to the customer"
+                        title="Order zero reply: dismiss this ticket without sending any SMS"
                         onClick={() => onDecision({ ticketId: t.id, action: 'no_reply' })}
                         className="py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-600 font-bold text-[11px] flex items-center justify-center gap-1"
                       >
@@ -618,14 +535,111 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                   )}
                 </div>
               )}
+
+              {/* High-Tier Sleeping Manager AI Oversight Verdict (untruncated, crisp wrapping) */}
+              {t.managerVerdict && (
+                <div className="rounded-lg bg-amber-950/40 border border-amber-400/60 p-2 space-y-1 text-[10px]">
+                  <div className="flex items-center justify-between gap-1 font-extrabold flex-wrap">
+                    <span className="text-amber-300 flex items-center gap-1">
+                      ⚡ GPT-5 MANAGER
+                      <span
+                        className={`text-[8px] px-1 rounded ${
+                          t.managerVerdict.simulated
+                            ? 'bg-amber-500/20 text-amber-200'
+                            : 'bg-emerald-500/25 text-emerald-300'
+                        }`}
+                      >
+                        {t.managerVerdict.simulated ? 'SIM' : 'LIVE'}
+                      </span>
+                    </span>
+                    <span className={t.managerVerdict.decision === 'approve' ? 'text-emerald-300' : 'text-amber-300'}>
+                      {t.managerVerdict.score}% • {t.managerVerdict.decision.toUpperCase()}
+                    </span>
+                  </div>
+                  <div className="text-[9.5px] text-amber-200/85 leading-snug">
+                    <span className="font-mono text-amber-300">{t.managerVerdict.modelId}</span> — {t.managerVerdict.wokeReason}
+                  </div>
+                  <div className="text-[10px] text-amber-100 leading-snug">{t.managerVerdict.oversightNote}</div>
+                </div>
+              )}
+
+              {/* 4-AI Jury Concordance Summary + Collapsible Per-Juror Cards */}
+              {t.juryVerdicts.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-extrabold gap-1">
+                    <span className="text-sky-300">⚖️ 4-AI JURY CONCORDANCE</span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-sky-200 font-mono">
+                      TOTAL {t.avgOverallScore}%
+                    </span>
+                  </div>
+
+                  {/* 4 Specific Pillar Bars */}
+                  <div className="grid grid-cols-2 gap-1">
+                    <PillarBar label="1. Brand Voice" score={t.avgBrandScore} color="bg-amber-400" />
+                    <PillarBar label="2. Chat Context" score={t.avgContextScore} color="bg-sky-400" />
+                    <PillarBar label="3. Sales Tone" score={avgTone} color="bg-emerald-400" />
+                    <PillarBar label="4. Policy & Risk" score={avgPolicy} color="bg-purple-400" />
+                  </div>
+
+                  {/* Toggle Individual Juror Breakdown */}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedJuryIds((prev) => ({ ...prev, [t.id]: !prev[t.id] }))
+                    }
+                    className="w-full py-1 px-2 rounded-lg bg-[#0b111c] hover:bg-slate-900 border border-slate-700/80 text-[10px] font-semibold text-slate-300 flex items-center justify-between"
+                  >
+                    <span>
+                      {t.juryVerdicts.map((v) => `${v.jurorId.toUpperCase()} ${v.overallScore}%`).join(' • ')}
+                    </span>
+                    {juryOpen ? <ChevronUp className="w-3.5 h-3.5 shrink-0" /> : <ChevronDown className="w-3.5 h-3.5 shrink-0" />}
+                  </button>
+
+                  {juryOpen && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {t.juryVerdicts.map((v) => (
+                        <div
+                          key={v.jurorId}
+                          title={`${v.modelId} — ${v.reasoning}`}
+                          className="rounded-lg bg-[#0b111c] border border-slate-700/80 px-2 py-1.5 text-[10px]"
+                        >
+                          <div className="flex items-center justify-between font-bold gap-1">
+                            <span className="uppercase text-slate-200 flex items-center gap-1">
+                              {v.jurorId}
+                              <span
+                                className={`text-[8px] px-1 rounded ${
+                                  v.simulated
+                                    ? 'bg-amber-500/20 text-amber-300'
+                                    : 'bg-emerald-500/20 text-emerald-300'
+                                }`}
+                              >
+                                {v.simulated ? 'SIM' : 'LIVE'}
+                              </span>
+                            </span>
+                            <span className={v.vote === 'approve' ? 'text-emerald-400' : 'text-amber-400'}>
+                              {v.overallScore}% {v.vote === 'approve' ? '✓' : '⚠'}
+                            </span>
+                          </div>
+                          <div className="text-[8.5px] text-slate-500 font-mono truncate">{v.modelId}</div>
+                          <div className="font-mono text-[8.5px] text-slate-400 mt-0.5">
+                            B:{v.brandScore}% • C:{v.contextScore}% • T:{v.toneScore ?? v.overallScore}% • P:
+                            {v.policyScore ?? v.brandScore}%
+                          </div>
+                          <div className="text-[9.5px] text-slate-300 leading-snug mt-0.5">{v.reasoning}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
       </div>
 
       {/* Footer */}
-      <div className="bg-[#162033] px-3 py-2 border-t border-slate-700 text-[10px] text-slate-400 flex items-center justify-between">
-        <span>📱 PWA Ready • Test Mode Active</span>
+      <div className="bg-[#162033] px-3 py-1.5 border-t border-slate-700 text-[10px] text-slate-400 flex items-center justify-between shrink-0">
+        <span>📱 PWA Ready • Test Mode</span>
       </div>
     </div>
   );

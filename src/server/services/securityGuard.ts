@@ -244,17 +244,28 @@ async function checkVirusTotalUrl(url: string): Promise<SecurityCheckDetail> {
 }
 
 async function checkUrlhaus(url: string): Promise<SecurityCheckDetail> {
+  const authKey = process.env.URLHAUS_AUTH_KEY?.trim();
+  if (!authKey) {
+    return {
+      engine: 'URLhaus Cloud Feed (Optional)',
+      status: 'skipped',
+      detail: 'URLHAUS_AUTH_KEY not configured (local SSRF, homograph & phishing shield active).',
+    };
+  }
   try {
     const body = new URLSearchParams({ url });
     const res = await fetch('https://urlhaus-api.abuse.ch/v1/url/', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded',
+        'Auth-Key': authKey,
+      },
       body: body.toString(),
       signal: AbortSignal.timeout(3500),
     });
     if (!res.ok) {
       return {
-        engine: 'URLhaus (abuse.ch)',
+        engine: 'URLhaus Cloud Feed',
         status: 'skipped',
         detail: `URLhaus API unavailable (HTTP ${res.status}).`,
       };
@@ -262,19 +273,19 @@ async function checkUrlhaus(url: string): Promise<SecurityCheckDetail> {
     const data = (await res.json()) as { query_status?: string; threat?: string };
     if (data.query_status === 'ok') {
       return {
-        engine: 'URLhaus (abuse.ch)',
+        engine: 'URLhaus Cloud Feed',
         status: 'fail',
         detail: `BLOCKED: Listed in active malware feed (${data.threat ?? 'malware_download'}).`,
       };
     }
     return {
-      engine: 'URLhaus (abuse.ch)',
+      engine: 'URLhaus Cloud Feed',
       status: 'pass',
       detail: 'Not listed in active URLhaus malware feed.',
     };
   } catch {
     return {
-      engine: 'URLhaus (abuse.ch)',
+      engine: 'URLhaus Cloud Feed',
       status: 'skipped',
       detail: 'URLhaus check skipped (network timeout).',
     };

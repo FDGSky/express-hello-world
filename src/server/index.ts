@@ -26,11 +26,49 @@ async function startServer() {
       frameguard: false,
     })
   );
-  app.use(cors());
+
+  // Restrict CORS to explicit allowed origin(s) or same-origin requests (never blind "*")
+  const allowedOrigins = new Set(
+    [
+      process.env.ALLOWED_ORIGIN,
+      process.env.OPENROUTER_SITE_URL,
+      'https://mini-office-ai.onrender.com',
+      'http://localhost:5173',
+      'http://localhost:3001',
+    ]
+      .filter(Boolean)
+      .map((u) => String(u).replace(/\/$/, ''))
+  );
+
+  app.use(
+    cors({
+      origin(origin, cb) {
+        if (!origin || allowedOrigins.has(origin.replace(/\/$/, ''))) {
+          cb(null, true);
+          return;
+        }
+        cb(null, false);
+      },
+      credentials: true,
+    })
+  );
+
   app.use(express.json({ limit: '2mb' }));
   app.use(express.urlencoded({ extended: true, limit: '2mb' }));
 
-  // Rate limit API endpoints to protect AI & VirusTotal quotas
+  // Dedicated stricter brute-force protection for the Demo Access Gate
+  app.use(
+    '/api/auth/unlock',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 15,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many access code attempts. Please wait 15 minutes.' },
+    })
+  );
+
+  // General API rate limit to protect AI quotas
   app.use(
     '/api',
     rateLimit({

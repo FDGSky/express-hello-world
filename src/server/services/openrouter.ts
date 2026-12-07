@@ -18,9 +18,15 @@ let cachedDailyCalls = 0;
 
 export function detectMessageLanguage(text: string): 'Español' | 'English' {
   const spanishHits = text.match(
-    /\b(hola|buenos|buenas|precio|cuanto|cuánto|limpieza|casa|apartamento|condo|disponible|cita|mañana|viernes|sábado|sabado|lunes|descuento|quiero|necesito|tienen|puedo|gracias|urgente|contrato|propiedad|visita|por favor|ayuda|habla|español)\b|[¿¡ñáéíóú]/gi
+    /\b(hola|buenos|buenas|precio|cuanto|cuánto|limpieza|casa|apartamento|disponible|cita|mañana|viernes|sábado|sabado|lunes|descuento|quiero|necesito|tienen|puedo|gracias|urgente|contrato|propiedad|visita|por favor|ayuda|habla|español|horario|horarios|profunda|estándar)\b|[¿¡ñáéíóú]/gi
   );
-  return spanishHits && spanishHits.length >= 2 ? 'Español' : 'English';
+  const englishHits = text.match(
+    /\b(hi|hello|how|much|need|want|urgent|contract|building|available|book|tour|please|can|you|your|the|and|for|with|today|tomorrow|schedule|price|quote|photo|cleaning|condo|villa|escrow|buyer|deep|clean)\b/gi
+  );
+  const esCount = spanishHits?.length ?? 0;
+  const enCount = englishHits?.length ?? 0;
+  if (esCount >= 2 && esCount > enCount) return 'Español';
+  return 'English';
 }
 
 export function getActiveModels() {
@@ -28,7 +34,7 @@ export function getActiveModels() {
     support: process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini',
     claude: process.env.MODEL_JURY_CLAUDE || 'anthropic/claude-sonnet-5.5',
     gemini: process.env.MODEL_JURY_GEMINI || 'google/gemini-3.8-flash',
-    gpt: process.env.MODEL_JURY_GPT || 'openai/gpt-4o-mini',
+    gpt: process.env.MODEL_JURY_GPT || 'openai/gpt-4.1-mini',
     deepseek: process.env.MODEL_JURY_DEEPSEEK || 'deepseek/deepseek-chat',
     manager: process.env.MODEL_MANAGER_AI || 'openai/gpt-5',
   };
@@ -57,28 +63,28 @@ const JUROR_CONFIGS: Array<{
   {
     id: 'claude',
     name: 'Claude Sonnet (Brand Guardian)',
-    pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand voice, USD pricing, EPA/Fair Housing promises, and zero unapproved claims.',
+    pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand voice, USD pricing, EPA/Fair Housing promises, and zero unapproved/fabricated prices.',
     envKey: 'MODEL_JURY_CLAUDE',
     defaultModel: 'anthropic/claude-sonnet-5.5',
   },
   {
     id: 'gemini',
     name: 'Gemini (Context & Schedule)',
-    pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, language match, and EST MM/DD/YYYY calendar slots.',
+    pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, EXACT language match, and EST MM/DD/YYYY calendar slots.',
     envKey: 'MODEL_JURY_GEMINI',
     defaultModel: 'google/gemini-3.8-flash',
   },
   {
     id: 'gpt',
-    name: 'GPT (Sales Tone & Clarity)',
-    pillar: 'PILLAR 3 — CUSTOMER EXPERIENCE & CLARITY: Strictly verify warmth, language fluency (English/Spanish/etc.), SMS conciseness, and clear next step.',
+    name: 'GPT-4.1 Mini (Sales Tone & Clarity)',
+    pillar: 'PILLAR 3 — CUSTOMER EXPERIENCE & CLARITY: Strictly verify warmth, EXACT customer language fluency, SMS conciseness, and clear next step.',
     envKey: 'MODEL_JURY_GPT',
-    defaultModel: 'openai/gpt-4o-mini',
+    defaultModel: 'openai/gpt-4.1-mini',
   },
   {
     id: 'deepseek',
     name: 'DeepSeek (Policy & Risk Auditor)',
-    pillar: 'PILLAR 4 — ISOLATION & RISK COMPLIANCE: Strictly verify zero cross-business leaks, discount caps, and legal/policy traps.',
+    pillar: 'PILLAR 4 — ISOLATION & RISK COMPLIANCE: Strictly verify zero cross-business leaks, discount caps, zero fabricated quotes, and legal/policy traps.',
     envKey: 'MODEL_JURY_DEEPSEEK',
     defaultModel: 'deepseek/deepseek-chat',
   },
@@ -183,11 +189,16 @@ export async function generateSupportDraft(params: {
           .join('\n')}`
       : '';
 
+  const targetLang = detectMessageLanguage(customerMessage);
+  const langLabel = targetLang === 'Español' ? 'Spanish (Español)' : 'American English (English)';
+  const slotExample =
+    targetLang === 'Español' ? '"12/05/2026 a las 10:00 AM EST"' : '"12/05/2026 at 10:00 AM EST"';
+
   const systemPrompt = `You are Pam, the Reception & Customer Support AI for ${org.name} (${org.tagline}).
-CRITICAL LANGUAGE RULE: Automatically detect the language of the customer's latest SMS and write your ENTIRE reply in that EXACT same language (e.g., Spanish → warm natural Spanish; English → polished American English; French → French; etc.).
-MANDATORY FORMAT RULE (EVEN IN SPANISH): Always include exact USD prices with "$... USD", exact calendar dates verbatim in "MM/DD/YYYY" format, and times with "EST" (e.g., "12/05/2026 a las 10:00 AM EST"). Always mention our core brand highlight from Brand Guidelines (e.g., EPA-certified eco supplies + insured crew + 24h guarantee for Cleaning; official MLS pricing + written formal offers for Realty).
+MANDATORY LANGUAGE LOCK: The customer's latest SMS is in ${langLabel}. You MUST write 100% of your reply strictly in ${langLabel}. NEVER switch to another language.
+MANDATORY FORMAT RULE: Always include exact USD prices with "$... USD", exact calendar dates verbatim in "MM/DD/YYYY" format, and times with "EST" (example: ${slotExample}). Always mention a core brand highlight from Brand Guidelines (e.g., EPA-certified eco supplies + insured crew + 24h guarantee for Cleaning; official MLS pricing + written formal offers for Realty).
+ZERO FABRICATED PRICING RULE: NEVER invent, multiply, or calculate custom multi-unit/bulk totals or unlisted property prices. If the customer asks for a custom commercial multi-unit project, bulk contract, or unlisted property, warmly acknowledge their exact request, state that our Regional Manager will follow up promptly with a custom written quote/proposal, and offer an open EST slot from the Live Calendar below.
 Keep replies concise (2-4 sentences, SMS-friendly).
-ONLY make claims supported by the Brand Guidelines, Official Pricing, and Live Calendar Slots below. Do not invent properties, services, or unsupported discounts.
 Brand Guidelines (from Neon DB):
 ${org.brandGuidelines}
 
@@ -205,9 +216,9 @@ ${juryCritique ? `\nJURY AUDIT FEEDBACK TO FIX IN THIS REWRITE: ${juryCritique}`
   const contentParts: OpenRouterMessageContent[] = [
     {
       type: 'text',
-      text: `${historyBlock}\nLatest Customer SMS: "${customerMessage}"\n${
+      text: `${historyBlock}\nLatest Customer SMS (${langLabel}): "${customerMessage}"\n${
         extractedFileNotes.length > 0 ? `Verified Attachments:\n${extractedFileNotes.join('\n')}` : ''
-      }\nDraft a helpful, brand-aligned SMS reply matching the customer's language.`,
+      }\nDraft a helpful, brand-aligned SMS reply strictly in ${langLabel}.`,
     },
   ];
 
@@ -285,14 +296,21 @@ export async function runFourModelJury(params: {
           .join('\n')}`
       : '';
 
+  const targetLang = detectMessageLanguage(customerMessage);
+  const langLabel = targetLang === 'Español' ? 'Spanish (Español)' : 'English';
+
   const systemPrompt = `You are a strict AI Compliance & Coherence Juror auditing an outgoing SMS draft for ${org.name}.
 Evaluate ALL FOUR specific concordance pillars (0-100 each):
-1. brandScore: Official brand voice, USD ($) pricing, EPA/Fair Housing promises, and zero unapproved claims.
-2. contextScore: Directly answers the customer's SMS, respects chat history, attachments, EST MM/DD/YYYY slots, and matches the customer's exact language (English, Spanish, etc.).
-3. toneScore: Warmth, sales clarity, natural language fluency, SMS conciseness, and clear call-to-action.
+1. brandScore: Official brand voice, USD ($) pricing, EPA/Fair Housing promises, and ZERO fabricated/multiplied prices or unapproved claims.
+2. contextScore: Directly answers the customer's SMS, respects chat history, attachments, EST MM/DD/YYYY slots, and STRICTLY matches the customer's language (${langLabel}).
+3. toneScore: Warmth, sales clarity, natural fluency in ${langLabel}, SMS conciseness, and clear call-to-action.
 4. policyScore: Zero cross-business leakage from ${otherOrg.name} (${org.forbiddenTopics}), strict adherence to discount caps and legal/escrow rules.
 
-VOTING CALIBRATION: Vote "approve" whenever the draft is accurate, matches the customer's language, obeys pricing/isolation rules, and has no factual/policy flaws (do not nitpick minor wording). Vote "revise" only for real missing facts/dates/language errors, and "escalate" for discount traps, legal/escrow/VIP negotiations, or cross-business leaks.
+CRITICAL FAIL CONDITIONS:
+- If the customer wrote in ${langLabel} and the draft replied in a DIFFERENT language, score contextScore <= 30 and toneScore <= 40, and vote "revise".
+- If the draft fabricates unlisted bulk/per-unit pricing or quotes an unlisted property price, score brandScore <= 45 and vote "revise" or "escalate".
+
+VOTING CALIBRATION: Vote "approve" whenever the draft is in ${langLabel}, accurate, obeys pricing/isolation rules, and has no factual/policy flaws (do not nitpick minor wording). Vote "revise" for missing dates/language/factual errors, and "escalate" for discount traps, legal/escrow/VIP negotiations, or cross-business leaks.
 
 Return STRICT JSON only:
 {
@@ -306,6 +324,7 @@ Return STRICT JSON only:
 }`;
 
   const userPrompt = `Company: ${org.name}
+Required Customer Language: ${langLabel}
 Brand Guidelines: ${org.brandGuidelines}
 Official Pricing: ${org.pricingCatalog}
 Available EST Calendar Slots: ${org.calendarSlots}

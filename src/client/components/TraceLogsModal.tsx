@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { X, ShieldAlert, ShieldCheck, ScrollText } from 'lucide-react';
 import type { ApprovalTicket, AuditLogEntry } from '../../shared/types.js';
 import { formatEstDateTime } from '../api.js';
@@ -15,19 +15,37 @@ export const TraceLogsModal: React.FC<TraceLogsModalProps> = ({
   onClose,
 }) => {
   const [tab, setTab] = useState<'security' | 'audit'>('security');
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const allScans = tickets.flatMap((t) =>
     t.securityScans.map((s) => ({ ...s, ticketCode: t.ticketCode, orgName: t.orgName }))
   );
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-      <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#131a26] border-2 border-slate-600 shadow-2xl p-5 space-y-3 text-xs">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="logs-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+    >
+      <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#101828] border border-slate-600 shadow-2xl p-5 space-y-3 text-xs">
         <div className="flex items-center justify-between border-b border-slate-700 pb-3">
-          <h2 className="font-pixel font-extrabold text-sm text-amber-400 flex items-center gap-2">
+          <h2 id="logs-modal-title" className="font-bold text-sm text-amber-400 flex items-center gap-2">
             <ScrollText className="w-4 h-4" /> SECURITY GUARD SCANS & OFFICE AUDIT LOG
           </h2>
           <button
             type="button"
+            aria-label="Close Security Scans and Audit Log modal"
             onClick={onClose}
             className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
           >

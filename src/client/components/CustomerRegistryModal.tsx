@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Ban,
   CheckCircle2,
   Crown,
   MessageSquare,
-  Plus,
   Search,
   UserPlus,
   Users,
@@ -50,6 +49,14 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
   const orgCustomers = customers.filter((c) => c.orgSlug === activeOrg.slug);
   const visible = orgCustomers.filter((c) => {
     if (filterStatus !== 'all' && c.status !== filterStatus) return false;
@@ -85,8 +92,16 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3">
-      <div className="w-full max-w-4xl max-h-[90vh] overflow-hidden flex flex-col rounded-2xl bg-[#0f1726] border border-sky-500/40 shadow-2xl text-xs">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="crm-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+    >
+      <div className="w-full max-w-4xl max-h-[88vh] overflow-hidden flex flex-col rounded-2xl bg-[#0f1726] border border-sky-500/40 shadow-2xl text-xs">
         {/* Header */}
         <div className="px-5 py-4 bg-[#152035] border-b border-slate-700/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -94,7 +109,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
               <Users className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="font-bold text-sm text-white flex items-center gap-2">
+              <h2 id="crm-modal-title" className="font-bold text-sm text-white flex items-center gap-2">
                 PAM’S CUSTOMER REGISTRY (NEON CRM)
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 text-[10px]">
                   🟢 Neon DB Synced
@@ -107,6 +122,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
           </div>
           <button
             type="button"
+            aria-label="Close Customer Registry modal"
             onClick={onClose}
             className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
           >

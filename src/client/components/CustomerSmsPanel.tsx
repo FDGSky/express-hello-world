@@ -34,6 +34,7 @@ interface CustomerSmsPanelProps {
     customerPhone: string;
     text: string;
     fileNames: string[];
+    sentAtMs: number;
   } | null;
   sending: boolean;
   onSend: (params: {
@@ -84,9 +85,20 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
     (m) => m.orgSlug === activeOrg.slug && (m.customerPhone || '+1 (305) 555-0184') === activeClient.phone
   );
 
+  // Deduplicate optimistic bubble: hide it the instant the persisted message arrives in orgMessages!
+  const alreadyPersisted = Boolean(
+    optimisticMsg &&
+      orgMessages.some(
+        (m) =>
+          m.sender === 'customer' &&
+          m.text === optimisticMsg.text &&
+          new Date(m.createdAt).getTime() >= optimisticMsg.sentAtMs - 15000
+      )
+  );
+
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [orgMessages.length]);
+  }, [orgMessages.length, optimisticMsg]);
 
   const handleCreateCustom = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -124,7 +136,9 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
     });
   };
 
-  const applyPreset = (type: 'normal' | 'spanish' | 'vip' | 'trap' | 'phishing' | 'spoof_file' | 'photo' | 'jailbreak') => {
+  const applyPreset = (
+    type: 'normal' | 'spanish' | 'vip' | 'trap' | 'phishing' | 'spoof_file' | 'photo' | 'jailbreak'
+  ) => {
     if (type === 'spanish') {
       setFiles([]);
       setInputText(
@@ -220,29 +234,28 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
   };
 
   return (
-    <div className="phone-frame bg-[#0f1722] flex flex-col justify-between h-full min-h-[540px] lg:min-h-[600px]">
-      {/* iPhone SMS Header */}
-      <div className="bg-[#162033] px-3.5 py-3 border-b border-slate-700/80 space-y-2">
+    <div className="phone-frame bg-[#0f1722] flex flex-col justify-between h-full min-h-[520px] lg:min-h-0">
+      {/* Header */}
+      <div className="bg-[#162033] px-3.5 py-2.5 border-b border-slate-700/80 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
             <span className="font-bold text-xs text-emerald-400">1. CUSTOMER SMS</span>
           </div>
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onOpenRegistry}
-              title="Open Pam's Customer Registry (CRM)"
-              className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 font-bold border border-sky-500/30 flex items-center gap-1"
-            >
-              <Users className="w-3 h-3" /> CRM ({orgCustomers.length})
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenRegistry}
+            title="Open Pam's Customer Registry (CRM)"
+            className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/15 hover:bg-sky-500/30 text-sky-300 font-bold border border-sky-500/30 flex items-center gap-1"
+          >
+            <Users className="w-3 h-3" /> CRM ({orgCustomers.length})
+          </button>
         </div>
 
         {/* Business Switcher */}
         <select
           value={activeOrg.slug}
+          aria-label="Active Business"
           onChange={(e) => onSelectOrg(e.target.value as 'real_estate' | 'cleaning')}
           className="w-full px-2.5 py-1.5 rounded-lg bg-[#0c1320] border border-slate-600 text-white font-semibold text-xs focus:outline-none focus:ring-2 focus:ring-sky-500"
         >
@@ -254,7 +267,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           ))}
         </select>
 
-        {/* Customer Thread Switcher + Add Custom Number Button */}
+        {/* Customer Thread Switcher + Add Custom Number */}
         <div className="flex items-center gap-1.5 text-[11px]">
           <select
             value={activeClient.phone}
@@ -272,6 +285,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           <button
             type="button"
             onClick={() => setShowAddClient((v) => !v)}
+            aria-label="Add custom customer phone number"
             title="Add a custom client phone number"
             className="px-2 py-1 rounded-lg bg-sky-600/25 hover:bg-sky-600/40 text-sky-300 border border-sky-500/40 font-bold text-[10px] shrink-0 flex items-center gap-1"
           >
@@ -279,7 +293,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           </button>
         </div>
 
-        {/* Inline Add Custom Phone Number Form */}
+        {/* Inline Add Custom Number Form */}
         {showAddClient && (
           <form
             onSubmit={handleCreateCustom}
@@ -287,8 +301,13 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           >
             <div className="flex items-center justify-between text-[10px] font-bold text-sky-300">
               <span>ADD CUSTOM PHONE NUMBER</span>
-              <button type="button" onClick={() => setShowAddClient(false)} className="text-slate-400">
-                <X className="w-3 h-3" />
+              <button
+                type="button"
+                aria-label="Close add custom phone form"
+                onClick={() => setShowAddClient(false)}
+                className="text-slate-400 hover:text-white p-0.5"
+              >
+                <X className="w-3.5 h-3.5" />
               </button>
             </div>
             <input
@@ -307,6 +326,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
                 className="flex-1 px-2 py-1 rounded bg-[#070b12] border border-slate-700 text-white text-[11px]"
               />
               <select
+                aria-label="Customer preferred language"
                 value={newLang}
                 onChange={(e) => setNewLang(e.target.value)}
                 className="px-1.5 py-1 rounded bg-[#070b12] border border-slate-700 text-white text-[10px]"
@@ -328,7 +348,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
         {activeClient.status === 'blocked' && (
           <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 px-2.5 py-1 text-[10px] text-rose-200 flex items-center justify-between gap-1">
             <span className="flex items-center gap-1 font-bold">
-              <Ban className="w-3 h-3 text-rose-400" /> This number is BLOCKED in CRM
+              <Ban className="w-3 h-3 text-rose-400" /> Blocked in CRM
             </span>
             <button type="button" onClick={onOpenRegistry} className="underline font-bold text-rose-300">
               Manage
@@ -336,7 +356,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
           </div>
         )}
 
-        {/* 1-Click Demo Presets */}
+        {/* 1-Click Presets */}
         <div className="flex flex-wrap gap-1">
           <button
             type="button"
@@ -429,7 +449,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
                     ))}
                   </div>
                 )}
-                <div className="leading-snug whitespace-pre-wrap">{msg.text}</div>
+                <div className="leading-snug whitespace-pre-wrap break-words">{msg.text}</div>
                 <div className="text-[9px] text-sky-100/80 text-right">{formatEstTime(msg.createdAt)}</div>
               </div>
             );
@@ -461,30 +481,34 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
                   {msg.badge}
                 </div>
               )}
-              <div className="leading-snug whitespace-pre-wrap">{msg.text}</div>
+              <div className="leading-snug whitespace-pre-wrap break-words">{msg.text}</div>
               <div className="text-[9px] text-slate-400 text-right">{formatEstTime(msg.createdAt)}</div>
             </div>
           );
         })}
+
         {orgMessages.length === 0 && !optimisticMsg && (
           <div className="self-center text-center text-slate-400 py-8 px-3 text-[11px]">
-            New SMS thread with <strong>{activeClient.name}</strong> ({activeClient.phone}). Write in English, Español, or any language!
+            New SMS thread with <strong>{activeClient.name}</strong> ({activeClient.phone}). Write in English or Español!
           </div>
         )}
+
         {optimisticMsg &&
+          !alreadyPersisted &&
           optimisticMsg.orgSlug === activeOrg.slug &&
           optimisticMsg.customerPhone === activeClient.phone && (
             <div className="self-end max-w-[88%] rounded-2xl rounded-br-sm bg-sky-600/85 text-white px-3 py-2 shadow space-y-1">
               {optimisticMsg.fileNames.length > 0 && (
                 <div className="text-[10px] text-sky-100 font-semibold">📎 {optimisticMsg.fileNames.join(', ')}</div>
               )}
-              <div className="leading-snug whitespace-pre-wrap">{optimisticMsg.text}</div>
+              <div className="leading-snug whitespace-pre-wrap break-words">{optimisticMsg.text}</div>
               <div className="text-[9px] text-sky-100/80 text-right">Sending...</div>
             </div>
           )}
+
         {sending && (
           <div className="self-center w-full rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 px-2.5 py-1.5 text-[11px] text-center animate-pulse">
-            ⏳ Dwight → Pam → QA → 4-AI Jury (+ GPT-5 Mgr on VIP)...
+            ⏳ Dwight → Pam → QA → 4-AI Jury (+ GPT-5 on VIP)...
           </div>
         )}
         <div ref={bottomRef} />
@@ -492,7 +516,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
 
       {/* Selected Attachments Preview */}
       {files.length > 0 && (
-        <div className="bg-[#162030] px-3 py-1.5 border-t border-slate-700 flex flex-wrap gap-1.5">
+        <div className="bg-[#162030] px-3 py-1.5 border-t border-slate-700 flex flex-wrap gap-1.5 shrink-0">
           {files.map((f, idx) => (
             <span
               key={`${f.name}-${idx}`}
@@ -502,6 +526,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
               <span className="max-w-[130px] truncate">{f.name}</span>
               <button
                 type="button"
+                aria-label={`Remove attachment ${f.name}`}
                 onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
                 className="text-slate-400 hover:text-rose-400"
               >
@@ -512,10 +537,10 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
         </div>
       )}
 
-      {/* SMS Composer */}
+      {/* Multi-line SMS Composer (<textarea> so long messages never cut off!) */}
       <form
         onSubmit={handleSubmit}
-        className="bg-[#162033] p-2.5 border-t border-slate-700/80 flex items-center gap-1.5"
+        className="bg-[#162033] p-2.5 border-t border-slate-700/80 flex items-end gap-1.5 shrink-0"
       >
         <input
           ref={fileInputRef}
@@ -530,22 +555,31 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
         />
         <button
           type="button"
+          aria-label="Attach image or document"
           onClick={() => fileInputRef.current?.click()}
           title="Attach image or document (scanned by Dwight)"
           className="w-9 h-9 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 flex items-center justify-center border border-slate-600 shrink-0"
         >
           <Paperclip className="w-4 h-4" />
         </button>
-        <input
-          type="text"
+        <textarea
+          rows={2}
+          aria-label="Customer SMS message"
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault();
+              void handleSubmit();
+            }
+          }}
           disabled={sending}
-          placeholder="Write in English or Español..."
-          className="flex-1 px-3 py-2 rounded-full bg-[#0c1320] text-white text-xs placeholder-slate-400 border border-slate-700 focus:outline-none focus:ring-1 focus:ring-sky-400"
+          placeholder="Write in English or Español... (Enter to send)"
+          className="flex-1 px-3 py-1.5 rounded-xl bg-[#0c1320] text-white text-xs placeholder-slate-400 border border-slate-700 focus:outline-none focus:ring-1 focus:ring-sky-400 resize-none leading-snug"
         />
         <button
           type="submit"
+          aria-label="Send SMS message"
           disabled={sending || (!inputText.trim() && files.length === 0)}
           className="w-9 h-9 rounded-full bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-extrabold flex items-center justify-center shrink-0 shadow"
         >

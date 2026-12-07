@@ -223,7 +223,7 @@ export async function processIncomingCustomerMessage(params: {
     ticketCode,
     org.slug,
     'DWIGHT (SECURITY DESK)',
-    `FALSE! Nobody enters without clearance. Scanning magic bytes, URLs, prompt-injection & ${params.files.length} file(s)...`,
+    `FALSE! Nobody enters without clearance. Running local Magic-Byte, SSRF/URL heuristics, EICAR & Prompt-Injection shields on ${params.files.length} file(s)...`,
     `${ticketCode} • DWIGHT SCAN`
   );
 
