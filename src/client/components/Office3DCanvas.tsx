@@ -37,6 +37,7 @@ interface Agent3D {
   key: string;
   label: string;
   accentHex: string;
+  headY: number;
   group: THREE.Group;
   headGroup: THREE.Group;
   visorMat?: THREE.MeshStandardMaterial;
@@ -53,6 +54,7 @@ interface Agent3D {
   bubble: string;
   bubbleColor: string;
   bubbleTimer: number;
+  bubbleSeq: number;
   bobOffset: number;
 }
 
@@ -62,9 +64,12 @@ interface ProjectedTag {
   accentHex: string;
   x: number;
   y: number;
+  origX: number;
+  origY: number;
   sleeping: boolean;
   bubble: string;
   bubbleColor: string;
+  bubbleSeq: number;
   visible: boolean;
 }
 
@@ -83,7 +88,7 @@ const AMBIENT_QUIPS: Record<string, string[]> = {
   ],
   brand_ver: ['Brand voice: 100% locked.', 'USD & EST checks active.'],
   msg_ver: ['Thread memory synced.', 'Language auto-match ON.'],
-  claude: ['Brand voice: razor sharp.', 'Zero unapproved claims.', 'Claude Sonnet online.'],
+  claude: ['Brand voice: razor sharp.', 'Zero unapproved claims.', 'Claude Sonnet 4.5 online.'],
   gemini: ['Checking chat history...', 'EST slots verified.', 'Multilingual context: ON.'],
   gpt: ['Keeping SMS warm & crisp.', 'GPT-4.1 Mini auditing tone!'],
   deepseek: ['No cross-business leaks!', 'Discount caps locked.', 'Policy shield active.'],
@@ -92,14 +97,33 @@ const AMBIENT_QUIPS: Record<string, string[]> = {
   bandit: ['Purrr... 🐱', 'Meow! ♥', '*knocks pen off desk*'],
 };
 
-function computeIdealDistance(aspect: number): number {
+function computeCameraDefaults(aspect: number): { distance: number; polar: number; lookY: number } {
   const vFovRad = (38 * Math.PI) / 180;
   const halfTanV = Math.tan(vFovRad / 2);
-  const halfTanH = halfTanV * Math.max(0.65, aspect);
-  // Fit the entire 30x20 studio floor (including Pam on the left & Michael + Truck on the right)
-  const neededForWidth = 17.2 / halfTanH;
-  const neededForDepth = 12.2 / halfTanV;
-  return Math.max(32, Math.min(56, Math.max(neededForWidth, neededForDepth)));
+  const halfTanH = halfTanV * Math.max(0.62, aspect);
+  if (aspect < 0.95) {
+    // Portrait mobile (375x812): steeper overhead angle & tighter framing to eliminate dead top void
+    return {
+      distance: Math.max(35, Math.min(46, 15.6 / halfTanH)),
+      polar: 0.64,
+      lookY: -0.35,
+    };
+  }
+  if (aspect < 1.12) {
+    // Square / Tablet portrait (768x1024): balanced framing so all 10 agents + truck stay crisp inside
+    return {
+      distance: Math.max(36, Math.min(46, 16.4 / halfTanH)),
+      polar: 0.74,
+      lookY: 0.1,
+    };
+  }
+  const neededForWidth = 17.0 / halfTanH;
+  const neededForDepth = 12.0 / halfTanV;
+  return {
+    distance: Math.max(32, Math.min(50, Math.max(neededForWidth, neededForDepth))),
+    polar: 0.82,
+    lookY: 0.45,
+  };
 }
 
 export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
@@ -127,6 +151,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   const activeModelsRef = useRef(activeModels);
   const soundEnabledRef = useRef(soundEnabled);
   const pendingBossRef = useRef(pendingBossCount);
+  const onOpenCustomerRegistryRef = useRef(onOpenCustomerRegistry);
+  const bubbleSeqRef = useRef(0);
   const inspectEntityRef = useRef<(key: string) => void>(() => {});
 
   const agentsRef = useRef<Record<string, Agent3D>>({});
@@ -137,6 +163,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     pauseTimer: number;
     bubble: string;
     bubbleTimer: number;
+    bubbleSeq: number;
   }>({
     group: null,
     tail: null,
@@ -144,6 +171,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     pauseTimer: 80,
     bubble: '',
     bubbleTimer: 0,
+    bubbleSeq: 0,
   });
   const truckRef = useRef<{
     group: THREE.Group | null;
@@ -173,9 +201,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     azimuth: 0.16,
     polar: 0.82,
     distance: 42,
+    lookY: 0.45,
     targetAzimuth: 0.16,
     targetPolar: 0.82,
     targetDistance: 42,
+    targetLookY: 0.45,
     userZoomed: false,
     dragging: false,
     lastX: 0,
@@ -198,6 +228,10 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   useEffect(() => {
     pendingBossRef.current = pendingBossCount;
   }, [pendingBossCount]);
+
+  useEffect(() => {
+    onOpenCustomerRegistryRef.current = onOpenCustomerRegistry;
+  }, [onOpenCustomerRegistry]);
 
   // Queue incoming SSE / synthetic events sequentially so every step is visible in 3D
   useEffect(() => {
@@ -258,6 +292,13 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       ag[key].bubble = text;
       ag[key].bubbleColor = color;
       ag[key].bubbleTimer = duration;
+      ag[key].bubbleSeq = ++bubbleSeqRef.current;
+    };
+
+    const setCatBubble = (text: string, duration = 120) => {
+      catRef.current.bubble = text;
+      catRef.current.bubbleTimer = duration;
+      catRef.current.bubbleSeq = ++bubbleSeqRef.current;
     };
 
     const walk = (key: string, pts: Array<[number, number]>, carryHex: number | null) => {
@@ -306,8 +347,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           if (ag[k]) ag[k].bubbleTimer = 0;
         }
         setBubble('dwight', 'THREAT NEUTRALIZED! 🚨', '#ef4444', 195);
-        catRef.current.bubble = 'HISS! 😾';
-        catRef.current.bubbleTimer = 120;
+        setCatBubble('HISS! 😾', 120);
         break;
 
       case 'security_passed':
@@ -341,8 +381,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           folderHex
         );
         setBubble('pam', 'DB + CAL → DRAFTING!', '#f472b6', 145);
-        setBubble('brand_ver', 'BRAND CHECK ✓', '#38bdf8', 145);
-        setBubble('msg_ver', 'LANG + CONTEXT ✓', '#f59e0b', 145);
+        setBubble('brand_ver', 'BRAND + LANG QA ✓', '#38bdf8', 130);
         break;
 
       case 'jury_deliberating':
@@ -361,9 +400,9 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         ag.gpt.workingTimer = 150;
         ag.deepseek.workingTimer = 150;
         setBubble('claude', '1. BRAND VOICE?', '#f97316', 120);
-        setTimeout(() => setBubble('gemini', '2. CONTEXT & CAL?', '#3b82f6', 120), 240);
-        setTimeout(() => setBubble('gpt', '3. SALES TONE?', '#e2e8f0', 120), 480);
-        setTimeout(() => setBubble('deepseek', '4. POLICY RISK?', '#22c55e', 120), 720);
+        setTimeout(() => setBubble('gemini', '2. CONTEXT & CAL?', '#3b82f6', 120), 260);
+        setTimeout(() => setBubble('gpt', '3. SALES TONE?', '#e2e8f0', 120), 540);
+        setTimeout(() => setBubble('deepseek', '4. POLICY RISK?', '#22c55e', 120), 820);
         break;
 
       case 'manager_overseeing':
@@ -393,20 +432,20 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           folderHex
         );
         ag.michael.workingTimer = 125;
+        if (currentEvent.jurorVotes && currentEvent.jurorVotes.length > 0) {
+          const topFlag =
+            currentEvent.jurorVotes.find((v) => v.vote !== 'approve') || currentEvent.jurorVotes[0];
+          setBubble(
+            topFlag.jurorId,
+            `${topFlag.overallScore}% ${topFlag.vote === 'approve' ? '✓' : '⚠'}`,
+            topFlag.vote === 'approve' ? '#4ade80' : '#fbbf24',
+            150
+          );
+        }
         setBubble('michael', 'BOSS REVIEWING!', '#fbbf24', 195);
         setTimeout(() => {
           if (ag.manager) ag.manager.sleeping = true;
         }, 2600);
-        if (currentEvent.jurorVotes) {
-          for (const v of currentEvent.jurorVotes) {
-            setBubble(
-              v.jurorId,
-              `${v.overallScore}% ${v.vote === 'approve' ? '✓' : '⚠'}`,
-              v.vote === 'approve' ? '#4ade80' : '#fbbf24',
-              160
-            );
-          }
-        }
         break;
 
       case 'auto_sent':
@@ -415,15 +454,15 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         setTimeout(() => {
           if (ag.manager) ag.manager.sleeping = true;
         }, 2200);
-        if (currentEvent.jurorVotes) {
-          for (const v of currentEvent.jurorVotes) {
-            setBubble(v.jurorId, `${v.overallScore}% ✓`, '#4ade80', 145);
-          }
+        if (currentEvent.jurorVotes && currentEvent.jurorVotes.length > 0) {
+          const avg = Math.round(
+            currentEvent.jurorVotes.reduce((s, v) => s + v.overallScore, 0) / currentEvent.jurorVotes.length
+          );
+          setBubble('claude', `JURY ${avg}% ✓ SHIP!`, '#4ade80', 145);
         }
         walk('claude', [[4.8, 5.8], [8.2, 5.8], [ag.claude.homePos.x, ag.claude.homePos.z]], folderHex);
         triggerTruck(folderHex);
-        catRef.current.bubble = 'PURR ♥';
-        catRef.current.bubbleTimer = 120;
+        setCatBubble('PURR ♥', 120);
         break;
 
       case 'boss_approved':
@@ -435,8 +474,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         );
         setBubble('michael', 'APPROVED! SHIP IT! 🚚', '#4ade80', 170);
         triggerTruck(folderHex);
-        catRef.current.bubble = 'MEOW! ♥';
-        catRef.current.bubbleTimer = 120;
+        setCatBubble('MEOW! ♥', 120);
         break;
 
       case 'boss_rejected':
@@ -483,13 +521,15 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     scene.fog = new THREE.FogExp2(0x0b1120, 0.0075);
 
     const camera = new THREE.PerspectiveCamera(38, 1.35, 0.5, 180);
-    const lookTarget = new THREE.Vector3(0, 0.6, 0.2);
+    const lookTarget = new THREE.Vector3(0, 0.45, 0.2);
 
     const updateCamera = () => {
       const c = cameraStateRef.current;
       c.azimuth += (c.targetAzimuth - c.azimuth) * 0.14;
       c.polar += (c.targetPolar - c.polar) * 0.14;
       c.distance += (c.targetDistance - c.distance) * 0.14;
+      c.lookY += (c.targetLookY - c.lookY) * 0.14;
+      lookTarget.y = c.lookY;
       camera.position.set(
         lookTarget.x + c.distance * Math.sin(c.polar) * Math.sin(c.azimuth),
         lookTarget.y + c.distance * Math.cos(c.polar),
@@ -979,10 +1019,14 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       scene.add(g);
       clickableRoots.push({ key: cfg.key, root: g });
 
+      const headY =
+        cfg.style === 'human_classic' ? 2.68 : cfg.style === 'manager_spire' ? 3.05 : 2.8;
+
       return {
         key: cfg.key,
         label: cfg.label,
         accentHex: cfg.accentHex,
+        headY,
         group: g,
         headGroup,
         visorMat,
@@ -999,6 +1043,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         bubble: '',
         bubbleColor: cfg.accentHex,
         bubbleTimer: 0,
+        bubbleSeq: 0,
         bobOffset: cfg.bobOffset,
       };
     };
@@ -1183,9 +1228,13 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       renderer.setSize(w, h, false);
 
       if (!cameraStateRef.current.userZoomed) {
-        const ideal = computeIdealDistance(aspect);
-        cameraStateRef.current.distance = ideal;
-        cameraStateRef.current.targetDistance = ideal;
+        const defaults = computeCameraDefaults(aspect);
+        cameraStateRef.current.distance = defaults.distance;
+        cameraStateRef.current.targetDistance = defaults.distance;
+        cameraStateRef.current.polar = defaults.polar;
+        cameraStateRef.current.targetPolar = defaults.polar;
+        cameraStateRef.current.lookY = defaults.lookY;
+        cameraStateRef.current.targetLookY = defaults.lookY;
       }
       updateCamera();
       renderer.render(scene, camera);
@@ -1215,14 +1264,29 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     // === ENTITY INSPECTOR ===
     const handleEntityInspect = (key: string) => {
       if (soundEnabledRef.current) playOfficeSfx('click');
+
+      // 1-Click Pam (3D figurine OR PAM (CRM) label) directly opens the Customer Registry (CRM)!
+      if (key === 'pam') {
+        const pamAgent = agentsRef.current.pam;
+        if (pamAgent) {
+          pamAgent.bubble = 'OPENING CRM! 📋';
+          pamAgent.bubbleColor = pamAgent.accentHex;
+          pamAgent.bubbleTimer = 110;
+          pamAgent.bubbleSeq = ++bubbleSeqRef.current;
+        }
+        setInspected(null);
+        onOpenCustomerRegistryRef.current();
+        return;
+      }
+
       const models = activeModelsRef.current;
       const profiles: Record<string, InspectedEntity> = {
         dwight: {
           key: 'dwight',
           title: 'DWIGHT — Security Officer',
-          role: 'Local Threat Shield + VIP Triage',
-          model: 'Magic Bytes + SSRF/URL Heuristics + EICAR + Prompt-Injection Shield',
-          desc: 'Guards the SMS door from behind his desk. Auto-sends security alerts on malicious links/files, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager on VIP deals.',
+          role: 'Local Threat & Abuse Shield + VIP Triage',
+          model: 'Magic Bytes + SSRF/URL Heuristics + EICAR + Prompt-Injection & Abuse Shield',
+          desc: 'Guards the SMS door from behind his desk. Auto-blocks malicious links/files and explicit/abusive messages before reaching Pam, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager on VIP deals.',
         },
         pam: {
           key: 'pam',
@@ -1248,16 +1312,16 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         },
         claude: {
           key: 'claude',
-          title: 'CLAUDE SONNET — Juror #1 (Brand Guardian)',
+          title: 'CLAUDE SONNET 4.5 — Juror #1 (Brand Guardian)',
           role: 'Pillar 1: Brand Voice & Official Claims',
-          model: models?.claude || 'anthropic/claude-sonnet-5.5',
+          model: models?.claude || 'anthropic/claude-sonnet-4.5',
           desc: 'Votes on all 4 concordance pillars with strict authority over brand tone, USD pricing, and zero fabricated quotes.',
         },
         gemini: {
           key: 'gemini',
-          title: 'GEMINI — Juror #2 (Context & Calendar)',
+          title: 'GEMINI 2.5 — Juror #2 (Context & Calendar)',
           role: 'Pillar 2: Chat Memory, Language & EST Slots',
-          model: models?.gemini || 'google/gemini-3.8-flash',
+          model: models?.gemini || 'google/gemini-2.5-flash-lite',
           desc: 'Audits Neon Calendar accuracy, MM/DD/YYYY formatting, attachments, and language match.',
         },
         gpt: {
@@ -1312,9 +1376,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
           : quips?.[Math.floor(Math.random() * quips.length)] || 'AT YOUR SERVICE!';
         ag.bubbleColor = ag.sleeping ? '#fbbf24' : ag.accentHex;
         ag.bubbleTimer = 110;
+        ag.bubbleSeq = ++bubbleSeqRef.current;
       } else if (key === 'bandit') {
         catRef.current.bubble = 'PRRR! 🐱';
         catRef.current.bubbleTimer = 110;
+        catRef.current.bubbleSeq = ++bubbleSeqRef.current;
       }
       setInspected(profiles[key] || null);
     };
@@ -1402,7 +1468,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
     window.addEventListener('pointerup', onPointerUp);
     renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
 
-    // Ambient office banter
+    // Ambient office banter (calm cadence — max 2 active bubbles enforced in projection)
     const banterInterval = window.setInterval(() => {
       const keys = Object.keys(AMBIENT_QUIPS);
       const pick = keys[Math.floor(Math.random() * keys.length)];
@@ -1410,7 +1476,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         if (catRef.current.bubbleTimer <= 0) {
           const list = AMBIENT_QUIPS.bandit;
           catRef.current.bubble = list[Math.floor(Math.random() * list.length)];
-          catRef.current.bubbleTimer = 100;
+          catRef.current.bubbleTimer = 95;
+          catRef.current.bubbleSeq = ++bubbleSeqRef.current;
         }
         return;
       }
@@ -1419,9 +1486,10 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         const list = AMBIENT_QUIPS[pick];
         a.bubble = list[Math.floor(Math.random() * list.length)];
         a.bubbleColor = a.sleeping ? '#93c5fd' : a.accentHex;
-        a.bubbleTimer = 105;
+        a.bubbleTimer = 95;
+        a.bubbleSeq = ++bubbleSeqRef.current;
       }
-    }, 7500);
+    }, 8500);
 
     // Animation loop
     let animId = 0;
@@ -1582,48 +1650,77 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         renderer.render(scene, camera);
       }
 
-      // Project 3D positions -> Clickable, Anti-Overlap, Viewport-Clamped HTML Labels
+      // Project 3D positions -> Clickable, Bounded Anti-Overlap, Max-2-Bubble HTML Labels
       if (frame % 3 === 0 && lastW >= 20 && lastH >= 20) {
-        const w = lastW;
-        const h = lastH;
+        camera.updateMatrixWorld();
+        const canvasRect = renderer.domElement.getBoundingClientRect();
+        const w = canvasRect.width >= 20 ? canvasRect.width : lastW;
+        const h = canvasRect.height >= 20 ? canvasRect.height : lastH;
         const nextTags: ProjectedTag[] = [];
 
         for (const a of Object.values(agentsRef.current)) {
-          projVec.set(a.group.position.x, a.group.position.y + 3.05, a.group.position.z);
+          projVec.set(a.group.position.x, a.group.position.y + a.headY, a.group.position.z);
           projVec.project(camera);
+          const sx = (projVec.x * 0.5 + 0.5) * w;
+          const sy = (-projVec.y * 0.5 + 0.5) * h;
           nextTags.push({
             key: a.key,
             label: a.label,
             accentHex: a.accentHex,
-            x: (projVec.x * 0.5 + 0.5) * w,
-            y: (-projVec.y * 0.5 + 0.5) * h,
+            x: sx,
+            y: sy,
+            origX: sx,
+            origY: sy,
             sleeping: a.sleeping && a.waypoints.length === 0,
             bubble: a.bubbleTimer > 0 ? a.bubble : '',
             bubbleColor: a.bubbleColor,
+            bubbleSeq: a.bubbleSeq,
             visible: projVec.z < 1,
           });
         }
 
         if (cat.group) {
-          projVec.set(cat.group.position.x, cat.group.position.y + 1.15, cat.group.position.z);
+          projVec.set(cat.group.position.x, cat.group.position.y + 0.86, cat.group.position.z);
           projVec.project(camera);
+          const sx = (projVec.x * 0.5 + 0.5) * w;
+          const sy = (-projVec.y * 0.5 + 0.5) * h;
           nextTags.push({
             key: 'bandit',
             label: 'BANDIT 🐱',
             accentHex: '#fb923c',
-            x: (projVec.x * 0.5 + 0.5) * w,
-            y: (-projVec.y * 0.5 + 0.5) * h,
+            x: sx,
+            y: sy,
+            origX: sx,
+            origY: sy,
             sleeping: false,
             bubble: cat.bubbleTimer > 0 ? cat.bubble : '',
             bubbleColor: '#fb923c',
+            bubbleSeq: cat.bubbleSeq,
             visible: projVec.z < 1,
           });
         }
 
-        // 5-pass 2D anti-overlap + safe viewport clamping so labels NEVER collide or clip off edges!
-        const minGapX = w < 480 ? 64 : 78;
-        const minGapY = 25;
-        for (let pass = 0; pass < 5; pass++) {
+        // Enforce MAX 2 simultaneous speech bubbles (prioritize the 2 most recent active speakers)
+        const activeBubbleTags = nextTags
+          .filter((t) => t.visible && t.bubble)
+          .sort((a, b) => b.bubbleSeq - a.bubbleSeq);
+        if (activeBubbleTags.length > 2) {
+          const allowedKeys = new Set(activeBubbleTags.slice(0, 2).map((t) => t.key));
+          for (const t of nextTags) {
+            if (t.bubble && !allowedKeys.has(t.key)) {
+              t.bubble = '';
+            }
+          }
+        }
+
+        // Gentle 3-pass 2D anti-overlap HARD-CLAMPED near each character's true head projection
+        const minGapX = w < 480 ? 54 : 68;
+        const minGapY = 21;
+        const maxDriftX = 14;
+        const maxDriftUp = 14;
+        const maxDriftDown = 10;
+
+        for (let pass = 0; pass < 3; pass++) {
           for (let i = 0; i < nextTags.length; i++) {
             for (let j = i + 1; j < nextTags.length; j++) {
               const a = nextTags[i];
@@ -1631,22 +1728,39 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
               if (!a.visible || !bTag.visible) continue;
               const dx = bTag.x - a.x;
               const dy = bTag.y - a.y;
-              const reqY = a.bubble || bTag.bubble ? 34 : minGapY;
+              const reqY = a.bubble || bTag.bubble ? 30 : minGapY;
               if (Math.abs(dx) < minGapX && Math.abs(dy) < reqY) {
-                const pushY = (reqY - Math.abs(dy)) * 0.55;
-                if (dy >= 0) {
-                  a.y -= pushY;
-                  bTag.y += pushY;
+                const overlapX = minGapX - Math.abs(dx);
+                const overlapY = reqY - Math.abs(dy);
+                if (overlapX < overlapY * 1.4 && Math.abs(dx) > 6) {
+                  const pushX = overlapX * 0.35;
+                  if (dx >= 0) {
+                    a.x -= pushX;
+                    bTag.x += pushX;
+                  } else {
+                    a.x += pushX;
+                    bTag.x -= pushX;
+                  }
                 } else {
-                  a.y += pushY;
-                  bTag.y -= pushY;
+                  const pushY = overlapY * 0.42;
+                  if (dy >= 0) {
+                    a.y -= pushY;
+                    bTag.y += pushY;
+                  } else {
+                    a.y += pushY;
+                    bTag.y -= pushY;
+                  }
                 }
               }
             }
           }
           for (const t of nextTags) {
-            t.x = Math.max(46, Math.min(w - 46, t.x));
-            t.y = Math.max(t.bubble ? 52 : 30, Math.min(h - 10, t.y));
+            // Never let a label drift away from its own 3D character!
+            t.x = Math.max(t.origX - maxDriftX, Math.min(t.origX + maxDriftX, t.x));
+            t.y = Math.max(t.origY - maxDriftUp, Math.min(t.origY + maxDriftDown, t.y));
+            // Keep safely inside viewport bounds
+            t.x = Math.max(42, Math.min(w - 42, t.x));
+            t.y = Math.max(t.bubble ? 48 : 26, Math.min(h - 8, t.y));
           }
         }
 
@@ -1677,17 +1791,19 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   const resetCamera = () => {
     const rect = containerRef.current?.getBoundingClientRect();
     const aspect = rect && rect.height > 20 ? rect.width / rect.height : 1.3;
+    const defaults = computeCameraDefaults(aspect);
     cameraStateRef.current.userZoomed = false;
     cameraStateRef.current.targetAzimuth = 0.16;
-    cameraStateRef.current.targetPolar = 0.82;
-    cameraStateRef.current.targetDistance = computeIdealDistance(aspect);
+    cameraStateRef.current.targetPolar = defaults.polar;
+    cameraStateRef.current.targetDistance = defaults.distance;
+    cameraStateRef.current.targetLookY = defaults.lookY;
   };
 
   // All KPIs strictly reflect the currently selected business!
   const scoredTickets = tickets.filter((t) => t.avgOverallScore > 0);
   const avgJuryPct = scoredTickets.length
     ? Math.round(scoredTickets.reduce((s, t) => s + t.avgOverallScore, 0) / scoredTickets.length)
-    : 100;
+    : null;
   const selfCorrected = tickets.filter((t) => t.attempts > 1).length;
   const autoSentCount = tickets.filter((t) => t.status === 'auto_sent').length;
   const autoPilotRate = tickets.length ? Math.round((autoSentCount / tickets.length) * 100) : 0;
@@ -1699,7 +1815,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
   const pill = currentEvent?.statusPill || '3D LIVE • READY';
 
   return (
-    <div className="flex flex-col justify-between rounded-2xl overflow-hidden office-shell bg-[#0c1220] h-full min-h-[460px]">
+    <div className="flex flex-col justify-between rounded-2xl overflow-hidden office-shell bg-[#0c1220] h-full min-h-0">
       {/* Column 2 Top Bar */}
       <div className="bg-[#131d31] px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] border-b border-slate-700/70 shrink-0">
         <div className="flex items-center gap-2 min-w-0">
@@ -1716,7 +1832,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
             title="Reset 3D camera angle"
             className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold flex items-center gap-1 border border-slate-600/60"
           >
-            <RotateCcw className="w-3 h-3" /> Reset View
+            <RotateCcw className="w-3 h-3" aria-hidden="true" /> Reset View
           </button>
           <span className="font-mono text-[10px] text-slate-400 hidden sm:inline">
             Tickets: <strong className="text-white">{totalProcessed}</strong> • Blocked:{' '}
@@ -1729,7 +1845,9 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       <div className="bg-[#0b111d] px-3 py-1.5 border-b border-slate-800 grid grid-cols-4 gap-2 text-[10px] font-mono shrink-0">
         <div className="text-center">
           <span className="text-slate-400">JURY AVG </span>
-          <strong className="text-emerald-400">{avgJuryPct}%</strong>
+          <strong className={avgJuryPct === null ? 'text-slate-400' : 'text-emerald-400'}>
+            {avgJuryPct === null ? '—' : `${avgJuryPct}%`}
+          </strong>
         </div>
         <div className="text-center">
           <span className="text-slate-400">SELF-FIXED </span>
@@ -1745,14 +1863,14 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         </div>
       </div>
 
-      {/* 3D Viewport + Clickable Anti-Overlap Floating Labels */}
-      <div className="w-full flex-1 min-h-[280px] relative bg-[#0b1120] overflow-hidden select-none">
+      {/* 3D Viewport + Exact 1:1 Clickable Floating Labels (both canvas & overlay share absolute inset-0!) */}
+      <div className="w-full flex-1 min-h-[220px] relative bg-[#0b1120] overflow-hidden select-none">
         {webglError ? (
           <div className="h-full flex items-center justify-center text-slate-400 text-xs p-6 text-center">
             WebGL 3D is disabled in this browser — the AI pipeline, CRM, and Boss approval queue still work at 100%.
           </div>
         ) : (
-          <div ref={containerRef} className="w-full h-full cursor-grab active:cursor-grabbing" />
+          <div ref={containerRef} className="absolute inset-0 cursor-grab active:cursor-grabbing" />
         )}
 
         {/* Clickable Projected Labels & Speech Bubbles */}
@@ -1763,7 +1881,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
                 <div
                   key={t.key}
                   style={{
-                    transform: `translate(-50%, -100%) translate(${Math.round(t.x)}px, ${Math.round(t.y)}px)`,
+                    transform: `translate(${Math.round(t.x)}px, ${Math.round(t.y)}px) translate(-50%, -100%)`,
                   }}
                   className="absolute top-0 left-0 flex flex-col items-center gap-0.5 will-change-transform"
                 >
@@ -1781,7 +1899,8 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
                       e.stopPropagation();
                       inspectEntityRef.current(t.key);
                     }}
-                    aria-label={`Inspect ${t.label}`}
+                    aria-label={t.key === 'pam' ? 'Open Customer Registry (CRM)' : `Inspect ${t.label}`}
+                    title={t.key === 'pam' ? 'Click to open Customer Registry (CRM)' : `Inspect ${t.label}`}
                     style={{ borderLeftColor: t.accentHex }}
                     className="pointer-events-auto cursor-pointer hover:scale-105 hover:bg-slate-900 transition-transform px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-700/70 border-l-[3px] text-[8.5px] font-mono font-bold text-slate-100 whitespace-nowrap shadow"
                   >
@@ -1795,7 +1914,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
 
         {/* Camera Hint Pill (hidden on tiny mobile viewports so it never covers agents) */}
         <div className="pointer-events-none hidden md:block absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-950/75 border border-slate-700/60 text-[10px] text-slate-300">
-          🖱️ Drag to orbit • Scroll to zoom • Click any label or Pam for CRM
+          🖱️ Drag to orbit • Scroll to zoom • Click Pam for CRM
         </div>
 
         {/* Compact Clickable Character Inspector Overlay */}
@@ -1827,7 +1946,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
                 }}
                 className="mt-2 px-3 py-1 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-[11px] inline-flex items-center gap-1.5 shadow"
               >
-                <Users className="w-3.5 h-3.5" /> Open Customer Registry (CRM)
+                <Users className="w-3.5 h-3.5" aria-hidden="true" /> Open Customer Registry (CRM)
               </button>
             )}
           </div>
@@ -1835,16 +1954,18 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       </div>
 
       {/* Live Executive Narrator Bar */}
-      <div className="office-narrator px-3.5 py-2 flex flex-col justify-between min-h-[86px] shrink-0">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1">
-          <span className="font-mono font-bold text-sky-300 text-xs truncate">▶ {speaker}</span>
-          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 shrink-0">
+      <div className="office-narrator px-3.5 py-2 flex flex-col justify-between min-h-[78px] shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1 min-w-0">
+          <span className="font-mono font-bold text-sky-300 text-[11px] sm:text-xs truncate min-w-0">
+            ▶ {speaker}
+          </span>
+          <span className="text-[9.5px] sm:text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 shrink-0">
             {pill}
           </span>
         </div>
-        <div className="text-xs text-slate-100 leading-snug my-1 line-clamp-2">{dialogText}</div>
-        <div className="flex items-center justify-between text-[10px] text-slate-400 flex-wrap gap-1">
-          <span className="truncate">🛡️ Dwight • 🎧 Pam (CRM) • ⚖️ 4-AI Jury • 💤 GPT-5 • 👑 Boss</span>
+        <div className="text-[11px] sm:text-xs text-slate-100 leading-snug my-1 line-clamp-2">{dialogText}</div>
+        <div className="flex items-center justify-between text-[10px] text-slate-400 gap-2 min-w-0">
+          <span className="truncate min-w-0">🛡️ Dwight • 🎧 Pam (CRM) • ⚖️ 4-AI Jury • 💤 GPT-5 • 👑 Boss</span>
           <span className="text-sky-400 font-semibold shrink-0">
             {activeOrg.approvalMode === 'baa' ? 'BAA Mode' : 'Auto-Pilot'}
           </span>

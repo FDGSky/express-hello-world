@@ -248,13 +248,17 @@ export async function processIncomingCustomerMessage(params: {
   await sleep(380);
 
   if (security.overallVerdict === 'blocked') {
-    const blockReason =
-      security.scans
-        .flatMap((s) => s.checks)
-        .find((c) => c.status === 'fail')?.detail || 'Malicious payload quarantined.';
+    const failedCheck = security.scans
+      .flatMap((s) => s.checks)
+      .find((c) => c.status === 'fail');
+    const blockReason = failedCheck?.detail || 'Malicious payload quarantined.';
+    const isAbuseBlock = failedCheck?.engine === 'Abusive & Explicit Content Shield';
 
-    const alertReply =
-      detectedLang === 'Español'
+    const alertReply = isAbuseBlock
+      ? detectedLang === 'Español'
+        ? `⚠️ Alerta de Moderación (${org.name}): Tu mensaje fue bloqueado automáticamente por contener lenguaje explícito, ofensivo o inapropiado. Nuestro equipo solo atiende consultas respetuosas sobre nuestros servicios.`
+        : `⚠️ Moderation Alert (${org.name}): Your message was automatically blocked for containing explicit, abusive, or inappropriate language. Our team only responds to respectful service inquiries.`
+      : detectedLang === 'Español'
         ? `⚠️ Alerta de Seguridad (${org.name}): Se ha encontrado contenido malicioso o inseguro en tu mensaje o archivo adjunto (${blockReason}) y fue bloqueado automáticamente. Por favor reenvía tu consulta sin enlaces sospechosos ni archivos peligrosos.`
         : `⚠️ Security Alert (${org.name}): Malicious or unsafe content was detected in your message or attachment (${blockReason}) and was automatically blocked. Please resend without suspicious links or unsafe files.`;
 
@@ -268,12 +272,14 @@ export async function processIncomingCustomerMessage(params: {
       'security_blocked',
       ticketCode,
       org.slug,
-      'DWIGHT — RED ALERT!',
-      `THREAT NEUTRALIZED! ${blockReason} Sent automatic security warning to sender — Boss can permanently block this number!`,
+      isAbuseBlock ? 'DWIGHT — ABUSE SHIELD!' : 'DWIGHT — RED ALERT!',
+      isAbuseBlock
+        ? `BLOCKED! Explicit/abusive message quarantined before reaching Pam (0 AI tokens spent). Boss can permanently block this number!`
+        : `THREAT NEUTRALIZED! ${blockReason} Sent automatic security warning to sender — Boss can permanently block this number!`,
       `${ticketCode} • QUARANTINED`
     );
 
-    // Reply directly to customer with the malicious content alert!
+    // Reply directly to customer with the security or moderation alert!
     await store.addMessage({
       id: `msg_${crypto.randomUUID().slice(0, 10)}`,
       organizationId: org.id,
@@ -282,11 +288,20 @@ export async function processIncomingCustomerMessage(params: {
       ticketId,
       sender: 'agent',
       text: alertReply,
-      badge: '🛡️ Security Guard • Automated Threat Alert',
+      badge: isAbuseBlock
+        ? '🛡️ Security Guard • Abuse & Harassment Shield'
+        : '🛡️ Security Guard • Automated Threat Alert',
       createdAt: new Date().toISOString(),
     });
 
-    await logAudit(org.id, ticketCode, 'Security Dwight', 'THREAT_QUARANTINED', blockReason, 'error');
+    await logAudit(
+      org.id,
+      ticketCode,
+      'Security Dwight',
+      isAbuseBlock ? 'ABUSE_QUARANTINED' : 'THREAT_QUARANTINED',
+      blockReason,
+      'error'
+    );
     return ticket;
   }
 

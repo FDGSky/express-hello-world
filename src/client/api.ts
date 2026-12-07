@@ -214,9 +214,15 @@ export async function resetDemoData(): Promise<void> {
   if (!res.ok) throw new Error('Failed to reset demo');
 }
 
-export function subscribeOfficeEvents(onEvent: (evt: OfficeEvent) => void): () => void {
+export function subscribeOfficeEvents(
+  onEvent: (evt: OfficeEvent) => void,
+  onStatusChange?: (connected: boolean) => void
+): () => void {
   const es = new EventSource('/api/events');
+  es.onopen = () => onStatusChange?.(true);
+  es.onerror = () => onStatusChange?.(false);
   es.onmessage = (msg) => {
+    onStatusChange?.(true);
     try {
       const parsed = JSON.parse(msg.data) as OfficeEvent;
       onEvent(parsed);
@@ -224,5 +230,8 @@ export function subscribeOfficeEvents(onEvent: (evt: OfficeEvent) => void): () =
       // ignore malformed pings
     }
   };
-  return () => es.close();
+  return () => {
+    onStatusChange?.(false);
+    es.close();
+  };
 }

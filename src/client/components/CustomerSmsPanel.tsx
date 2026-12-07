@@ -234,7 +234,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
   };
 
   return (
-    <div className="phone-frame bg-[#0f1722] flex flex-col justify-between h-full min-h-[520px] lg:min-h-0">
+    <div className="phone-frame bg-[#0f1722] flex flex-col justify-between h-full min-h-0">
       {/* Header */}
       <div className="bg-[#162033] px-3.5 py-2.5 border-b border-slate-700/80 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">

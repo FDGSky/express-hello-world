@@ -18,25 +18,36 @@ let cachedDailyCalls = 0;
 
 export function detectMessageLanguage(text: string): 'Español' | 'English' {
   const spanishHits = text.match(
-    /\b(hola|buenos|buenas|precio|cuanto|cuánto|limpieza|casa|apartamento|disponible|cita|mañana|viernes|sábado|sabado|lunes|descuento|quiero|necesito|tienen|puedo|gracias|urgente|contrato|propiedad|visita|por favor|ayuda|habla|español|horario|horarios|profunda|estándar)\b|[¿¡ñáéíóú]/gi
+    /\b(hola|buenos|buenas|precio|cuanto|cuánto|limpieza|casa|apartamento|disponible|cita|mañana|viernes|sábado|sabado|lunes|martes|miércoles|miercoles|jueves|domingo|descuento|quiero|quieres|necesito|tienen|puedo|gracias|urgente|contrato|propiedad|visita|por favor|ayuda|habla|español|horario|horarios|profunda|estándar|estandar|donde|dónde|cuando|cuándo|como|cómo|porque|estoy|está|este|para|conmigo|contigo|usted|ustedes|chupar|chupa|ch[uú]pame|verga|vergas|pito|polla|puta|puto|putas|putos|chinga|chingar|cojer|cogerme|mamada|mamar|culo|tetas|cabr[oó]n|pendejo|pendeja|mierda|zorra|maric[oó]n|joder|nalgas|follar|pene|desnuda|desnudo|perra|hijueputa|culero|malparido|gonorrea)\b|[¿¡ñáéíóúü]/gi
   );
   const englishHits = text.match(
-    /\b(hi|hello|how|much|need|want|urgent|contract|building|available|book|tour|please|can|you|your|the|and|for|with|today|tomorrow|schedule|price|quote|photo|cleaning|condo|villa|escrow|buyer|deep|clean)\b/gi
+    /\b(hi|hello|how|much|need|want|urgent|contract|building|available|book|tour|please|can|you|your|the|and|for|with|today|tomorrow|schedule|price|quote|photo|cleaning|condo|villa|escrow|buyer|deep|clean|fuck|fucking|bitch|dick|cock|nudes)\b/gi
   );
   const esCount = spanishHits?.length ?? 0;
   const enCount = englishHits?.length ?? 0;
-  if (esCount >= 2 && esCount > enCount) return 'Español';
+  if (esCount >= 1 && esCount > enCount) return 'Español';
   return 'English';
+}
+
+const DEPRECATED_MODEL_MAP: Record<string, string> = {
+  'anthropic/claude-sonnet-5.5': 'anthropic/claude-sonnet-4.5',
+  'google/gemini-3.8-flash': 'google/gemini-2.5-flash-lite',
+};
+
+function resolveModelId(envVal: string | undefined, fallback: string): string {
+  const trimmed = envVal?.trim();
+  if (!trimmed) return fallback;
+  return DEPRECATED_MODEL_MAP[trimmed] || trimmed;
 }
 
 export function getActiveModels() {
   return {
-    support: process.env.MODEL_SUPPORT_AGENT || 'openai/gpt-4o-mini',
-    claude: process.env.MODEL_JURY_CLAUDE || 'anthropic/claude-sonnet-5.5',
-    gemini: process.env.MODEL_JURY_GEMINI || 'google/gemini-3.8-flash',
-    gpt: process.env.MODEL_JURY_GPT || 'openai/gpt-4.1-mini',
-    deepseek: process.env.MODEL_JURY_DEEPSEEK || 'deepseek/deepseek-chat',
-    manager: process.env.MODEL_MANAGER_AI || 'openai/gpt-5',
+    support: resolveModelId(process.env.MODEL_SUPPORT_AGENT, 'openai/gpt-4o-mini'),
+    claude: resolveModelId(process.env.MODEL_JURY_CLAUDE, 'anthropic/claude-sonnet-4.5'),
+    gemini: resolveModelId(process.env.MODEL_JURY_GEMINI, 'google/gemini-2.5-flash-lite'),
+    gpt: resolveModelId(process.env.MODEL_JURY_GPT, 'openai/gpt-4.1-mini'),
+    deepseek: resolveModelId(process.env.MODEL_JURY_DEEPSEEK, 'deepseek/deepseek-chat'),
+    manager: resolveModelId(process.env.MODEL_MANAGER_AI, 'openai/gpt-5'),
   };
 }
 
@@ -62,17 +73,17 @@ const JUROR_CONFIGS: Array<{
 }> = [
   {
     id: 'claude',
-    name: 'Claude Sonnet (Brand Guardian)',
+    name: 'Claude Sonnet 4.5 (Brand Guardian)',
     pillar: 'PILLAR 1 — BRAND COHERENCE: Strictly verify official brand voice, USD pricing, EPA/Fair Housing promises, and zero unapproved/fabricated prices.',
     envKey: 'MODEL_JURY_CLAUDE',
-    defaultModel: 'anthropic/claude-sonnet-5.5',
+    defaultModel: 'anthropic/claude-sonnet-4.5',
   },
   {
     id: 'gemini',
-    name: 'Gemini (Context & Schedule)',
+    name: 'Gemini 2.5 Flash Lite (Context & Schedule)',
     pillar: 'PILLAR 2 — MESSAGE & CHAT CONTEXT: Strictly verify continuity with prior chat history, customer attachments, EXACT language match, and EST MM/DD/YYYY calendar slots.',
     envKey: 'MODEL_JURY_GEMINI',
-    defaultModel: 'google/gemini-3.8-flash',
+    defaultModel: 'google/gemini-2.5-flash-lite',
   },
   {
     id: 'gpt',
@@ -335,7 +346,7 @@ Proposed Draft Reply: "${draftReply}"`;
 
   const verdicts = await Promise.all(
     JUROR_CONFIGS.map(async (juror, idx): Promise<JurorVerdict> => {
-      const modelId = process.env[juror.envKey] || juror.defaultModel;
+      const modelId = resolveModelId(process.env[juror.envKey], juror.defaultModel);
       const jurorSystem = `${systemPrompt}\n\nYOUR DEDICATED TABLE ROLE:\n${juror.pillar}`;
       const raw = await callOpenRouter(modelId, jurorSystem, userPrompt, true);
 

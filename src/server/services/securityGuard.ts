@@ -386,6 +386,9 @@ function summarizeVerdict(checks: SecurityCheckDetail[]): { verdict: SecurityVer
   return { verdict: 'safe', riskScore: 5 };
 }
 
+const ABUSIVE_CONTENT_REGEX =
+  /\b(chupar|chupa|ch[uú]pame|mamada|mamar|m[aá]mame|verga|vergas|pito|polla|pene|culo|tetas|nalgas|follar|cogerme|c[oó]geme|cojer|puta|puto|putas|putos|hijueputa|hdp|chinga|chingar|chingada|pendejo|pendeja|cabr[oó]n|mierda|zorra|perra|maric[oó]n|joder|culero|malparido|gonorrea|desnuda|desnudo|sexo\s+oral|hazme\s+el\s+amor|te\s+voy\s+a\s+matar|matarte|fuck|fucking|fucker|motherfucker|suck\s+my|blowjob|handjob|dick|cock|pussy|cunt|bitch|whore|slut|bastard|asshole|send\s+nudes|nudes|horny|jerk\s+off|rape|kill\s+you|murder\s+you|shoot\s+you|kys|faggot|nigger)\b/i;
+
 export async function runSecurityGuard(
   ticketId: string,
   messageText: string,
@@ -396,7 +399,7 @@ export async function runSecurityGuard(
   const extractedFileNotes: string[] = [];
   let overallVerdict: SecurityVerdict = 'safe';
 
-  // 1. Check message text for EICAR, XSS/injection, or AI Prompt Injection / Jailbreak attacks
+  // 1. Check message text for EICAR, XSS/injection, AI Prompt Injection, or Abusive / Explicit Harassment
   const msgChecks: SecurityCheckDetail[] = [];
   if (messageText.includes(EICAR_SIGNATURE)) {
     msgChecks.push({
@@ -420,11 +423,17 @@ export async function runSecurityGuard(
       status: 'fail',
       detail: 'BLOCKED: Prompt-injection / jailbreak attempt detected before reaching AI agents!',
     });
+  } else if (ABUSIVE_CONTENT_REGEX.test(messageText)) {
+    msgChecks.push({
+      engine: 'Abusive & Explicit Content Shield',
+      status: 'fail',
+      detail: 'BLOCKED: Explicit, abusive, or harassing language detected before reaching AI agents.',
+    });
   } else {
     msgChecks.push({
-      engine: 'Message & Prompt-Injection Shield',
+      engine: 'Message, Prompt-Injection & Abuse Shield',
       status: 'pass',
-      detail: 'No script injection, jailbreak attempts, or malicious text signatures detected.',
+      detail: 'No script injection, jailbreak attempts, abusive content, or malicious text signatures detected.',
     });
   }
 

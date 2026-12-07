@@ -17,6 +17,7 @@ import type { ApprovalTicket, CustomerRecord } from '../../shared/types.js';
 import { formatEstDateTime } from '../api.js';
 
 interface BossApprovalPanelProps {
+  activeOrgName: string;
   tickets: ApprovalTicket[];
   customers: CustomerRecord[];
   busyTicketId: string | null;
@@ -42,6 +43,7 @@ const QUICK_REJECT_REASONS = [
 ];
 
 export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
+  activeOrgName,
   tickets,
   customers,
   busyTicketId,
@@ -109,7 +111,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
   );
 
   return (
-    <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-[520px] lg:min-h-0">
+    <div className="phone-frame bg-[#0e1525] flex flex-col justify-between h-full min-h-0">
       {/* Boss Header */}
       <div className="bg-[#162033] px-3.5 py-2.5 border-b border-slate-700 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2">
@@ -118,9 +120,9 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
               <Smartphone className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-xs text-amber-400 truncate">3. BOSS APPROVAL QUEUE</div>
-              <div className="text-[10px] text-slate-400 whitespace-nowrap">
-                Approve • Edit • Silence • Block
+              <div className="font-bold text-xs text-amber-400 whitespace-nowrap">3. BOSS QUEUE</div>
+              <div className="text-[10px] text-slate-400 truncate" title={activeOrgName}>
+                {activeOrgName}
               </div>
             </div>
           </div>

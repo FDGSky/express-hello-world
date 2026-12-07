@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Cpu,
   Eye,
@@ -57,6 +57,7 @@ export const App: React.FC = () => {
   const [activeCustomerPhone, setActiveCustomerPhone] = useState<string>('+1 (305) 555-0184');
   const [eventQueue, setEventQueue] = useState<OfficeEvent[]>([]);
   const [sending, setSending] = useState(false);
+  const [togglingMode, setTogglingMode] = useState(false);
   const [runningLiveTest, setRunningLiveTest] = useState(false);
   const [busyTicketId, setBusyTicketId] = useState<string | null>(null);
   const [showRulesModal, setShowRulesModal] = useState(false);
@@ -74,6 +75,10 @@ export const App: React.FC = () => {
     fileNames: string[];
     sentAtMs: number;
   } | null>(null);
+
+  const sseConnectedRef = useRef(false);
+  const terminalWaitersRef = useRef<Map<string, (evt: OfficeEvent) => void>>(new Map());
+  const terminalSeenRef = useRef<Set<string>>(new Set());
 
   const showToast = useCallback((text: string, tone: 'ok' | 'warn' | 'info' = 'ok') => {
     setToast({ text, tone });
@@ -120,22 +125,35 @@ export const App: React.FC = () => {
     })();
   }, [loadAll, bootAttempt]);
 
-  // Open live SSE stream as soon as unlocked
+  // Open live SSE stream as soon as unlocked (drives real-time updates without redundant polling)
   useEffect(() => {
     if (!authReady || gateLocked) return;
-    const cleanupSse = subscribeOfficeEvents((evt) => {
-      setEventQueue((prev) => [...prev.slice(-28), evt]);
-      if (
-        evt.stage === 'boss_pending' ||
-        evt.stage === 'auto_sent' ||
-        evt.stage === 'boss_approved' ||
-        evt.stage === 'boss_rejected' ||
-        evt.stage === 'boss_no_reply' ||
-        evt.stage === 'security_blocked'
-      ) {
-        void loadAll();
+    const cleanupSse = subscribeOfficeEvents(
+      (evt) => {
+        setEventQueue((prev) => [...prev.slice(-28), evt]);
+        const isTerminal =
+          evt.stage === 'boss_pending' ||
+          evt.stage === 'auto_sent' ||
+          evt.stage === 'boss_approved' ||
+          evt.stage === 'boss_rejected' ||
+          evt.stage === 'boss_no_reply' ||
+          evt.stage === 'security_blocked';
+        if (isTerminal) {
+          terminalSeenRef.current.add(evt.ticketCode);
+          setOptimisticMsg(null);
+          const waiter = terminalWaitersRef.current.get(evt.ticketCode);
+          if (waiter) {
+            terminalWaitersRef.current.delete(evt.ticketCode);
+            waiter(evt);
+          } else {
+            void loadAll();
+          }
+        }
+      },
+      (connected) => {
+        sseConnectedRef.current = connected;
       }
-    });
+    );
     return () => cleanupSse();
   }, [authReady, gateLocked, loadAll]);
 
@@ -358,11 +376,10 @@ export const App: React.FC = () => {
   const activeOrg =
     data.organizations.find((o) => o.slug === activeOrgSlug) || data.organizations[0];
 
-  // Scope Office 3D KPIs strictly to the currently selected business!
+  // Scope Office 3D KPIs & Boss Queue strictly to the currently selected business!
   const orgTickets = data.tickets.filter((t) => t.orgSlug === activeOrg.slug);
   const orgPendingBossCount = orgTickets.filter((t) => t.status === 'pending_boss').length;
   const orgBlockedCount = orgTickets.filter((t) => t.status === 'quarantined').length;
-  const allPendingBossCount = data.tickets.filter((t) => t.status === 'pending_boss').length;
 
   const handleSendSms = async (params: {
     orgSlug: 'real_estate' | 'cleaning';
@@ -385,21 +402,53 @@ export const App: React.FC = () => {
     try {
       const { ticket: queued } = await sendCustomerSms(params);
       let finishedTicket = queued;
-      // Gentle fallback poll only while pipeline is actively running; clears optimisticMsg as soon as persisted
-      for (let i = 0; i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 1500));
+
+      if (sseConnectedRef.current) {
+        // SSE-first: wait directly for the terminal SSE event (ZERO redundant /api/bootstrap polling!)
+        if (!terminalSeenRef.current.has(queued.ticketCode)) {
+          await new Promise<void>((resolve) => {
+            const timeoutId = window.setTimeout(() => {
+              terminalWaitersRef.current.delete(queued.ticketCode);
+              resolve();
+            }, 28000);
+            terminalWaitersRef.current.set(queued.ticketCode, () => {
+              window.clearTimeout(timeoutId);
+              resolve();
+            });
+          });
+        }
         const latest = await loadAll();
         const found = latest?.tickets.find((t) => t.id === queued.id);
-        if (
-          latest?.messages.some(
-            (m) => m.sender === 'customer' && m.ticketId === queued.id
-          )
-        ) {
-          setOptimisticMsg(null);
+        if (found) finishedTicket = found;
+        // One gentle follow-up only if timeout expired while pipeline was still finishing
+        if (finishedTicket.status === 'processing') {
+          for (let i = 0; i < 6; i++) {
+            await new Promise((r) => setTimeout(r, 2500));
+            const retry = await loadAll();
+            const retryFound = retry?.tickets.find((t) => t.id === queued.id);
+            if (retryFound && retryFound.status !== 'processing') {
+              finishedTicket = retryFound;
+              break;
+            }
+          }
         }
-        if (found && found.status !== 'processing') {
-          finishedTicket = found;
-          break;
+      } else {
+        // Fallback polling ONLY when SSE stream is disconnected
+        for (let i = 0; i < 14; i++) {
+          await new Promise((r) => setTimeout(r, 2200));
+          const latest = await loadAll();
+          const found = latest?.tickets.find((t) => t.id === queued.id);
+          if (
+            latest?.messages.some(
+              (m) => m.sender === 'customer' && m.ticketId === queued.id
+            )
+          ) {
+            setOptimisticMsg(null);
+          }
+          if (found && found.status !== 'processing') {
+            finishedTicket = found;
+            break;
+          }
         }
       }
 
@@ -431,7 +480,7 @@ export const App: React.FC = () => {
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
             speaker: 'DWIGHT (SECURITY DESK)',
-            message: 'FALSE! Running local Magic-Byte, SSRF/URL heuristics & Prompt-Injection shields...',
+            message: 'FALSE! Running local Magic-Byte, SSRF/URL heuristics, Prompt-Injection & Abuse shields...',
             statusPill: `${finishedTicket.ticketCode} • DWIGHT SCAN`,
             timestamp: new Date().toISOString(),
           },
@@ -443,7 +492,7 @@ export const App: React.FC = () => {
             ticketCode: finishedTicket.ticketCode,
             orgSlug: finishedTicket.orgSlug,
             speaker: 'DWIGHT — RED ALERT!',
-            message: finishedTicket.escalationReasons[0] || 'Malicious content quarantined & alert sent!',
+            message: finishedTicket.escalationReasons[0] || 'Unsafe content quarantined & alert sent!',
             statusPill: `${finishedTicket.ticketCode} • QUARANTINED`,
             timestamp: new Date().toISOString(),
           });
@@ -489,7 +538,7 @@ export const App: React.FC = () => {
               ticketCode: finishedTicket.ticketCode,
               orgSlug: finishedTicket.orgSlug,
               speaker: 'CONFERENCE ROOM — 4-PILLAR DEBATE',
-              message: 'Claude Sonnet, Gemini, GPT-4.1 Mini & DeepSeek are scoring all 4 pillars...',
+              message: 'Claude Sonnet 4.5, Gemini 2.5, GPT-4.1 Mini & DeepSeek are scoring all 4 pillars...',
               statusPill: `${finishedTicket.ticketCode} • 4-AI DEBATE`,
               jurorVotes: finishedTicket.juryVerdicts,
               timestamp: new Date().toISOString(),
@@ -542,8 +591,17 @@ export const App: React.FC = () => {
     setRunningLiveTest(true);
     try {
       if (activeOrg.approvalMode !== 'auto_pilot') {
-        await updateOrganization(activeOrg.slug, { approvalMode: 'auto_pilot' });
-        await loadAll();
+        const { organization } = await updateOrganization(activeOrg.slug, { approvalMode: 'auto_pilot' });
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                organizations: prev.organizations.map((o) =>
+                  o.slug === organization.slug ? organization : o
+                ),
+              }
+            : prev
+        );
       }
 
       const wave =
@@ -682,13 +740,52 @@ export const App: React.FC = () => {
   };
 
   const handleQuickToggleMode = async () => {
-    const nextMode = activeOrg.approvalMode === 'baa' ? 'auto_pilot' : 'baa';
-    await updateOrganization(activeOrg.slug, { approvalMode: nextMode });
-    await loadAll();
-    showToast(
-      `${activeOrg.name} → ${nextMode === 'baa' ? 'BAA (Boss Approves All)' : 'Auto-Pilot'}.`,
-      'info'
+    if (togglingMode) return;
+    const prevMode = activeOrg.approvalMode;
+    const nextMode = prevMode === 'baa' ? 'auto_pilot' : 'baa';
+    setTogglingMode(true);
+    // Optimistic flip so the UI reacts instantaneously while Neon DB persists
+    setData((curr) =>
+      curr
+        ? {
+            ...curr,
+            organizations: curr.organizations.map((o) =>
+              o.slug === activeOrg.slug ? { ...o, approvalMode: nextMode } : o
+            ),
+          }
+        : curr
     );
+    try {
+      const { organization } = await updateOrganization(activeOrg.slug, { approvalMode: nextMode });
+      setData((curr) =>
+        curr
+          ? {
+              ...curr,
+              organizations: curr.organizations.map((o) =>
+                o.slug === organization.slug ? organization : o
+              ),
+            }
+          : curr
+      );
+      showToast(
+        `${activeOrg.name} → ${nextMode === 'baa' ? 'BAA (Boss Approves All)' : 'Auto-Pilot'}.`,
+        'info'
+      );
+    } catch (err) {
+      setData((curr) =>
+        curr
+          ? {
+              ...curr,
+              organizations: curr.organizations.map((o) =>
+                o.slug === activeOrg.slug ? { ...o, approvalMode: prevMode } : o
+              ),
+            }
+          : curr
+      );
+      setErrorBanner((err as Error).message);
+    } finally {
+      setTogglingMode(false);
+    }
   };
 
   const handleReset = async () => {
@@ -699,13 +796,14 @@ export const App: React.FC = () => {
     }
     setConfirmReset(false);
     await resetDemoData();
+    terminalSeenRef.current.clear();
     setEventQueue([]);
     await loadAll();
     showToast('Demo cleanly reset in Neon DB.', 'info');
   };
 
   return (
-    <div className="min-h-screen lg:h-screen flex flex-col p-2 md:p-3 pb-20 lg:pb-3 max-w-[1720px] mx-auto space-y-2 lg:overflow-hidden relative">
+    <div className="h-[100dvh] flex flex-col p-2 md:p-3 pb-[70px] lg:pb-3 max-w-[1720px] mx-auto space-y-2 overflow-hidden relative">
       {/* Floating Toast — BOTTOM-RIGHT so it NEVER covers top controls! */}
       {toast && (
         <div
@@ -723,19 +821,33 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Streamlined Executive Header (compact on mobile, calm & uncrowded on desktop) */}
+      {/* Streamlined Executive Header (40px+ mobile touch targets, compact live badges, calm desktop) */}
       <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#0f1726]/95 backdrop-blur border border-slate-700/70 shadow-lg shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px] shadow shrink-0">
             MINI OFFICE 3D
           </span>
-          <span className="hidden sm:inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold">
-            {data.status.database === 'neon_connected' ? '🟢 Neon DB' : '⚡ Memory DB'}
+          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold">
+            {data.status.database === 'neon_connected' ? (
+              <>
+                <span className="sm:hidden">🟢 DB</span>
+                <span className="hidden sm:inline">🟢 Neon DB</span>
+              </>
+            ) : (
+              '⚡ Mem DB'
+            )}
           </span>
-          <span className="hidden md:inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-semibold">
-            {data.status.aiEngine === 'openrouter_live'
-              ? `🤖 Live (${data.status.dailyAiCalls}/${data.status.dailyAiBudget})`
-              : '🧪 Sim Mode'}
+          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-semibold">
+            {data.status.aiEngine === 'openrouter_live' ? (
+              <>
+                <span className="md:hidden">🤖 Live</span>
+                <span className="hidden md:inline">
+                  🤖 Live ({data.status.dailyAiCalls}/{data.status.dailyAiBudget})
+                </span>
+              </>
+            ) : (
+              '🧪 Sim'
+            )}
           </span>
         </div>
 
@@ -745,58 +857,68 @@ export const App: React.FC = () => {
             disabled={sending || runningLiveTest}
             onClick={handleRunLiveMultiClientTest}
             title="Simulate 4 real-time customers (English, Spanish, Malicious Link & VIP)"
-            className="action-btn px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1"
+            className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1"
           >
-            <Play className="w-3 h-3" /> {runningLiveTest ? 'Running...' : 'Live Test'}
+            <Play className="w-3 h-3" aria-hidden="true" /> {runningLiveTest ? 'Running...' : 'Live Test'}
           </button>
           <button
             type="button"
+            disabled={togglingMode}
+            aria-busy={togglingMode}
+            aria-label={`Switch ${activeOrg.name} approval mode (currently ${activeOrg.approvalMode === 'baa' ? 'Boss Approves All' : 'Auto-Pilot'})`}
             onClick={handleQuickToggleMode}
-            className={`action-btn px-2.5 py-1 rounded-lg font-bold text-[11px] ${
+            className={`action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1.5 disabled:opacity-80 ${
               activeOrg.approvalMode === 'baa' ? 'bg-amber-500 text-slate-950' : 'bg-sky-600 text-white'
             }`}
             title="Switch active company between Auto-Pilot and Boss Approves All (BAA)"
           >
+            {togglingMode && <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />}
             {activeOrg.approvalMode === 'baa' ? '👑 BAA' : '🚀 Auto-Pilot'}
           </button>
           <button
             type="button"
+            aria-label="Open Brand Guidelines and Calendar"
             onClick={() => setShowRulesModal(true)}
-            className="action-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-[11px] flex items-center gap-1"
+            className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold text-[11px] flex items-center gap-1"
           >
-            <Settings className="w-3.5 h-3.5 text-indigo-400" />
-            <span className="hidden sm:inline">Guidelines & Cal</span>
+            <Settings className="w-3.5 h-3.5 text-indigo-400" aria-hidden="true" />
+            <span className="hidden sm:inline">Guidelines &amp; Cal</span>
             <span className="sm:hidden">Rules</span>
           </button>
           <button
             type="button"
+            aria-label={`Audit Logs (${data.auditLogs.length} entries)`}
             onClick={() => setShowLogsModal(true)}
-            className="action-btn px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] flex items-center gap-1"
+            className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] flex items-center gap-1"
           >
-            <ScrollText className="w-3.5 h-3.5 text-amber-400" />
+            <ScrollText className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             <span className="hidden sm:inline">Logs</span> ({data.auditLogs.length})
           </button>
           <button
             type="button"
             aria-label={soundEnabled ? 'Mute office sound effects' : 'Enable office sound effects'}
             onClick={() => setSoundEnabled((s) => !s)}
-            className={`action-btn p-1.5 rounded-lg font-bold text-[11px] flex items-center ${
+            className={`action-btn min-h-[40px] min-w-[40px] sm:min-h-[30px] sm:min-w-[30px] p-1.5 rounded-lg font-bold text-[11px] flex items-center justify-center ${
               soundEnabled ? 'bg-slate-800 text-sky-300' : 'bg-slate-900 text-slate-500'
             }`}
           >
-            {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            {soundEnabled ? (
+              <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+            ) : (
+              <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+            )}
           </button>
           <button
             type="button"
             aria-label={confirmReset ? 'Confirm demo reset' : 'Reset demo data'}
             onClick={handleReset}
-            className={`action-btn px-2 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 ${
+            className={`action-btn min-h-[40px] sm:min-h-[30px] px-2.5 sm:px-2 py-1 rounded-lg font-bold text-[11px] flex items-center gap-1 ${
               confirmReset
                 ? 'bg-rose-600 hover:bg-rose-500 text-white animate-pulse'
                 : 'bg-slate-800 hover:bg-slate-700 text-slate-300'
             }`}
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
             <span className="hidden sm:inline">{confirmReset ? 'Confirm?' : 'Reset'}</span>
           </button>
         </div>
@@ -834,7 +956,7 @@ export const App: React.FC = () => {
         <section className={`lg:col-span-6 min-h-0 ${mobileTab === 'office' ? 'block' : 'hidden lg:block'}`}>
           <Suspense
             fallback={
-              <div className="h-full min-h-[460px] rounded-2xl office-shell bg-[#0c1220] flex items-center justify-center text-slate-400 font-mono text-xs">
+              <div className="h-full min-h-0 rounded-2xl office-shell bg-[#0c1220] flex items-center justify-center text-slate-400 font-mono text-xs">
                 Loading Interactive 3D Office HQ...
               </div>
             }
@@ -855,7 +977,8 @@ export const App: React.FC = () => {
 
         <section className={`lg:col-span-3 min-h-0 ${mobileTab === 'boss' ? 'block' : 'hidden lg:block'}`}>
           <BossApprovalPanel
-            tickets={data.tickets}
+            activeOrgName={activeOrg.name}
+            tickets={orgTickets}
             customers={data.customers}
             busyTicketId={busyTicketId}
             onDecision={handleDecision}
@@ -883,32 +1006,32 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileTab('sms')}
-          className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'sms' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
-          <MessageSquare className="w-4 h-4" /> SMS
+          <MessageSquare className="w-4 h-4" aria-hidden="true" /> SMS
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('office')}
-          className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'office' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
-          <Monitor className="w-4 h-4" /> 3D Office
+          <Monitor className="w-4 h-4" aria-hidden="true" /> 3D Office
         </button>
         <button
           type="button"
           onClick={() => setMobileTab('boss')}
-          className={`py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'boss' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
-          <Smartphone className="w-4 h-4" /> Boss
-          {allPendingBossCount > 0 && (
+          <Smartphone className="w-4 h-4" aria-hidden="true" /> Boss
+          {orgPendingBossCount > 0 && (
             <span className="ml-1 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
-              {allPendingBossCount}
+              {orgPendingBossCount}
             </span>
           )}
         </button>

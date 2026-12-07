@@ -1375,21 +1375,21 @@ export const PixelOfficeCanvas: React.FC<PixelOfficeCanvasProps> = ({
         desc: 'Checks that the draft directly answers the customer’s latest SMS and matches their phone thread history.',
       },
       claude: {
-        title: 'CLAUDE SONNET — Juror #1 (Brand Guardian)',
+        title: 'CLAUDE SONNET 4.5 — Juror #1 (Brand Guardian)',
         role: 'Pillar 1: Brand Coherence & Promises',
-        model: activeModels?.claude || 'anthropic/claude-sonnet-5.5',
-        desc: 'Upgraded to Claude Sonnet! Audits brand tone, USD pricing, and triggers auto-rewrites on unsupported claims.',
+        model: activeModels?.claude || 'anthropic/claude-sonnet-4.5',
+        desc: 'Audits brand tone, USD pricing, and triggers auto-rewrites on unsupported claims.',
       },
       gemini: {
-        title: 'GEMINI — Juror #2 (Context & Schedule)',
+        title: 'GEMINI 2.5 — Juror #2 (Context & Schedule)',
         role: 'Pillar 2: Chat Continuity & EST Slots',
-        model: activeModels?.gemini || 'google/gemini-3.8-flash',
+        model: activeModels?.gemini || 'google/gemini-2.5-flash-lite',
         desc: 'Validates multi-turn thread history, verified attachments, and EST appointment accuracy.',
       },
       gpt: {
-        title: 'GPT — Juror #3 (Sales Tone & Clarity)',
+        title: 'GPT-4.1 MINI — Juror #3 (Sales Tone & Clarity)',
         role: 'Pillar 3: Customer Experience & SMS Conciseness',
-        model: activeModels?.gpt || 'openai/gpt-4o-mini',
+        model: activeModels?.gpt || 'openai/gpt-4.1-mini',
         desc: 'Audits warmth, sales clarity, and crisp SMS readability.',
       },
       deepseek: {
