@@ -1,11 +1,11 @@
 {
-  "name": "Mini Office AI — Multi-Agent HQ",
-  "short_name": "MiniOffice",
-  "description": "Pixel-Art Multi-AI Customer Service Office with Security Guard, 4-LLM Jury, and Boss Approval",
+  "name": "Mini Office AI — 3D Multi-Agent Command HQ",
+  "short_name": "MiniOffice 3D",
+  "description": "Interactive 3D Multi-Agent Customer Service HQ with Security Guard, Multilingual CRM, 4-LLM Jury, GPT-5 Oversight, and Boss Approval.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0b0f17",
-  "theme_color": "#0b0f17",
+  "background_color": "#060911",
+  "theme_color": "#060911",
   "orientation": "any",
   "icons": [
     {

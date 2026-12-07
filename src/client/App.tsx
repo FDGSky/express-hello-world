@@ -1,5 +1,9 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
 import {
+  Cpu,
+  Eye,
+  EyeOff,
+  Loader2,
   Lock,
   MessageSquare,
   Monitor,
@@ -7,7 +11,10 @@ import {
   RotateCcw,
   ScrollText,
   Settings,
+  ShieldCheck,
   Smartphone,
+  Sparkles,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -39,7 +46,11 @@ const Office3DCanvas = React.lazy(() => import('./components/Office3DCanvas.js')
 export const App: React.FC = () => {
   const [gateLocked, setGateLocked] = useState(false);
   const [pinInput, setPinInput] = useState('');
+  const [showPin, setShowPin] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [pinError, setPinError] = useState('');
+  const [bootSeconds, setBootSeconds] = useState(0);
+  const [bootAttempt, setBootAttempt] = useState(0);
 
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [activeOrgSlug, setActiveOrgSlug] = useState<'cleaning' | 'real_estate'>('cleaning');
@@ -85,7 +96,15 @@ export const App: React.FC = () => {
 
   const [authReady, setAuthReady] = useState(false);
 
+  // Track cold-start elapsed seconds while waiting on initial auth/bootstrap
   useEffect(() => {
+    if (gateLocked || data) return;
+    const id = window.setInterval(() => setBootSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(id);
+  }, [gateLocked, data]);
+
+  useEffect(() => {
+    setErrorBanner('');
     (async () => {
       try {
         const auth = await checkAuthGate();
@@ -99,9 +118,9 @@ export const App: React.FC = () => {
         setErrorBanner((err as Error).message);
       }
     })();
-  }, [loadAll]);
+  }, [loadAll, bootAttempt]);
 
-  // Open live SSE stream as soon as unlocked (works both on fresh unlock AND already-unlocked sessions!)
+  // Open live SSE stream as soon as unlocked
   useEffect(() => {
     if (!authReady || gateLocked) return;
     const cleanupSse = subscribeOfficeEvents((evt) => {
@@ -122,56 +141,217 @@ export const App: React.FC = () => {
 
   const handleUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
-    const ok = await unlockAccessGate(pinInput);
-    if (!ok) {
-      setPinError('Invalid access code.');
+    const cleaned = pinInput.trim();
+    if (!cleaned) {
+      setPinError('Please enter your demo access code before unlocking.');
       return;
     }
-    setGateLocked(false);
-    setAuthReady(true);
+    setUnlocking(true);
     setPinError('');
-    await loadAll();
+    try {
+      const result = await unlockAccessGate(cleaned);
+      if (!result.ok) {
+        setPinError(result.error || 'Invalid demo access code.');
+        return;
+      }
+      setGateLocked(false);
+      setAuthReady(true);
+      await loadAll();
+    } catch {
+      setPinError('Network error while verifying access code. Please try again.');
+    } finally {
+      setUnlocking(false);
+    }
   };
 
   if (gateLocked) {
     return (
-      <div className="min-h-screen flex items-center justify-center p-4 bg-[#060911]">
-        <form
-          onSubmit={handleUnlock}
-          className="w-full max-w-sm rounded-2xl bg-[#101828] border border-sky-500/40 p-6 space-y-4 shadow-2xl"
-        >
-          <div className="flex items-center gap-2.5 text-amber-400">
-            <Lock className="w-5 h-5" />
-            <h1 className="font-bold text-sm">MINI OFFICE AI 3D — ACCESS GATE</h1>
+      <div className="min-h-screen flex flex-col justify-between bg-[#060911] text-slate-100">
+        {/* Semantic Header */}
+        <header className="w-full max-w-5xl mx-auto px-4 sm:px-6 pt-5 pb-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <img src="/icon.svg" alt="" aria-hidden="true" className="w-8 h-8 rounded-lg shadow" />
+            <span className="font-bold tracking-tight text-sm text-white">Mini Office AI 3D</span>
           </div>
-          <p className="text-xs text-slate-400">
-            Enter the demo access code to unlock the Interactive 3D Multi-AI Office HQ.
-          </p>
-          <input
-            type="password"
-            aria-label="Demo access code"
-            value={pinInput}
-            onChange={(e) => setPinInput(e.target.value)}
-            placeholder="Access code..."
-            className="w-full px-3 py-2 rounded-lg bg-[#080d16] border border-slate-700 text-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-          />
-          {pinError && <div className="text-xs text-rose-400 font-bold">{pinError}</div>}
-          <button
-            type="submit"
-            className="w-full py-2.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs"
-          >
-            Unlock 3D Office
-          </button>
-        </form>
+          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[11px] font-semibold">
+            Private Client Demo
+          </span>
+        </header>
+
+        {/* Semantic Main — Rich Onboarding Preview + Accessible Unlock Form */}
+        <main className="flex-1 flex items-center justify-center px-4 sm:px-6 py-6">
+          <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-12 gap-6 items-stretch">
+            {/* Left Showcase: What lives inside the 3D HQ */}
+            <section className="md:col-span-7 rounded-2xl bg-[#0d1424]/90 border border-slate-700/70 p-6 sm:p-7 flex flex-col justify-between gap-5 shadow-2xl">
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-500/15 border border-sky-400/30 text-sky-300 text-xs font-semibold">
+                  <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
+                  Interactive 3D Multi-Agent Command HQ
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-tight">
+                  Watch an AI Office Run Your Customer SMS in Real-Time 3D.
+                </h1>
+                <p className="text-sm text-slate-300 leading-relaxed">
+                  An interactive multi-business simulation powered by live LLMs and Neon PostgreSQL—built to demonstrate automated bilingual support, threat defense, and executive human-in-the-loop approval.
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                <div className="rounded-xl bg-[#080d18] border border-slate-800 p-3 space-y-1">
+                  <div className="font-bold text-amber-300 flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Security Desk (Dwight)
+                  </div>
+                  <p className="text-slate-400 leading-snug">
+                    Blocks spoofed .EXE-as-.PNG files, SSRF/phishing links &amp; prompt-injection attacks before AI tokens are spent.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#080d18] border border-slate-800 p-3 space-y-1">
+                  <div className="font-bold text-sky-300 flex items-center gap-1.5">
+                    <Users className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Pam Reception &amp; Neon CRM
+                  </div>
+                  <p className="text-slate-400 leading-snug">
+                    Replies automatically in English or Spanish using live Neon DB Brand Guidelines &amp; EST Calendar slots.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#080d18] border border-slate-800 p-3 space-y-1">
+                  <div className="font-bold text-purple-300 flex items-center gap-1.5">
+                    <Cpu className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    4-AI Jury + Sleeping GPT-5
+                  </div>
+                  <p className="text-slate-400 leading-snug">
+                    Claude Sonnet, Gemini, GPT-4.1 Mini &amp; DeepSeek score 4 pillars; GPT-5 wakes up exclusively for VIP deals.
+                  </p>
+                </div>
+                <div className="rounded-xl bg-[#080d18] border border-slate-800 p-3 space-y-1">
+                  <div className="font-bold text-emerald-300 flex items-center gap-1.5">
+                    <Smartphone className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    Boss Sign-Off &amp; Auto-Pilot
+                  </div>
+                  <p className="text-slate-400 leading-snug">
+                    Routine chats ship automatically on the 3D SMS Truck; escalations wait for Boss Approve, Edit, or Do Not Reply.
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            {/* Right Card: Accessible Access Gate Form */}
+            <section className="md:col-span-5 rounded-2xl bg-[#101828] border border-sky-500/40 p-6 sm:p-7 flex flex-col justify-center shadow-2xl">
+              <form onSubmit={handleUnlock} noValidate className="space-y-4">
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-2 text-amber-400">
+                    <Lock className="w-5 h-5 shrink-0" aria-hidden="true" />
+                    <h2 className="text-lg font-extrabold text-white">Access Gate</h2>
+                  </div>
+                  <p className="text-xs text-slate-400 leading-relaxed">
+                    Enter your private demo passcode to launch the interactive 3D floor and live OpenRouter agents.
+                  </p>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label htmlFor="access-code-input" className="block text-xs font-semibold text-slate-200">
+                    Demo Access Code
+                  </label>
+                  <div className="relative">
+                    <input
+                      id="access-code-input"
+                      name="accessCode"
+                      type={showPin ? 'text' : 'password'}
+                      required
+                      autoComplete="one-time-code"
+                      value={pinInput}
+                      onChange={(e) => {
+                        setPinInput(e.target.value);
+                        if (pinError) setPinError('');
+                      }}
+                      placeholder="Enter access code..."
+                      aria-invalid={Boolean(pinError)}
+                      aria-describedby={pinError ? 'access-code-error' : undefined}
+                      className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl bg-[#080d16] border border-slate-600 text-white text-sm placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:border-sky-400"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPin((v) => !v)}
+                      aria-label={showPin ? 'Hide access code' : 'Show access code'}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                    >
+                      {showPin ? (
+                        <EyeOff className="w-4 h-4" aria-hidden="true" />
+                      ) : (
+                        <Eye className="w-4 h-4" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {pinError && (
+                  <div
+                    id="access-code-error"
+                    role="alert"
+                    aria-live="assertive"
+                    className="rounded-lg bg-rose-950/70 border border-rose-500/50 px-3 py-2 text-xs text-rose-200 font-semibold"
+                  >
+                    {pinError}
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={unlocking}
+                  className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 disabled:opacity-60 text-slate-950 font-extrabold text-sm shadow-lg transition-colors flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#101828]"
+                >
+                  {unlocking && <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />}
+                  {unlocking ? 'Verifying…' : 'Unlock 3D Office'}
+                </button>
+
+                <p className="text-[11px] text-slate-400 leading-relaxed pt-1 border-t border-slate-800">
+                  Need a demo access code? Reach out to the project owner to receive your private session PIN.
+                </p>
+              </form>
+            </section>
+          </div>
+        </main>
+
+        {/* Semantic Footer */}
+        <footer className="w-full max-w-5xl mx-auto px-4 sm:px-6 pb-5 pt-2 text-center text-[11px] text-slate-500">
+          Mini Office AI 3D • Protected Sandbox • Three.js 3D engine loads only after authorization
+        </footer>
       </div>
     );
   }
 
   if (!data) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-slate-300 font-mono text-xs">
-        {errorBanner ? `Error: ${errorBanner}` : 'Booting Mini Office AI 3D HQ...'}
-      </div>
+      <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#060911] text-center space-y-4">
+        <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+          <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
+        </div>
+        <div className="space-y-1 max-w-sm">
+          <h1 className="text-base font-bold text-white">
+            {errorBanner ? 'Could Not Reach Mini Office AI HQ' : 'Booting Mini Office AI 3D HQ…'}
+          </h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
+            {errorBanner
+              ? errorBanner
+              : bootSeconds >= 5
+                ? `Waking cloud server (${bootSeconds}s elapsed — cold starts can take up to 40 seconds).`
+                : 'Checking authorization & connecting to Neon PostgreSQL…'}
+          </p>
+        </div>
+        {(errorBanner || bootSeconds >= 12) && (
+          <button
+            type="button"
+            onClick={() => {
+              setBootSeconds(0);
+              setBootAttempt((n) => n + 1);
+            }}
+            className="min-h-[44px] px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+          >
+            Retry Connection
+          </button>
+        )}
+      </main>
     );
   }
 

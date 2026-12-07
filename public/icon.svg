@@ -1,21 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" shape-rendering="crispEdges">
-  <rect width="64" height="64" rx="12" fill="#1e1b2e"/>
-  <rect x="6" y="6" width="52" height="52" fill="#2b2640"/>
-  <rect x="10" y="10" width="44" height="44" fill="#d8cfb8"/>
-  <!-- Office desk -->
-  <rect x="14" y="34" width="36" height="14" fill="#8b5a2b"/>
-  <rect x="16" y="36" width="32" height="10" fill="#a6723e"/>
-  <!-- Computer monitor -->
-  <rect x="24" y="24" width="16" height="11" fill="#1e293b"/>
-  <rect x="26" y="26" width="12" height="7" fill="#38bdf8"/>
-  <rect x="30" y="35" width="4" height="3" fill="#475569"/>
-  <!-- World's Best Boss Mug -->
-  <rect x="42" y="37" width="6" height="6" fill="#ffffff"/>
-  <rect x="48" y="38" width="2" height="4" fill="#cbd5e1"/>
-  <rect x="43" y="39" width="4" height="2" fill="#f59e0b"/>
-  <!-- Pixel Boss Head -->
-  <rect x="27" y="12" width="10" height="10" fill="#fbd38d"/>
-  <rect x="27" y="11" width="10" height="4" fill="#334155"/>
-  <rect x="29" y="16" width="2" height="2" fill="#0f172a"/>
-  <rect x="33" y="16" width="2" height="2" fill="#0f172a"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+    <linearGradient id="topFace" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#6366f1"/>
+    </linearGradient>
+    <linearGradient id="leftFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0284c7"/>
+      <stop offset="100%" stop-color="#1d4ed8"/>
+    </linearGradient>
+    <linearGradient id="rightFace" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="url(#bg)"/>
+  <!-- Isometric 3D Office Cube -->
+  <polygon points="32,10 52,21 32,32 12,21" fill="url(#topFace)"/>
+  <polygon points="12,21 32,32 32,54 12,43" fill="url(#leftFace)"/>
+  <polygon points="52,21 32,32 32,54 52,43" fill="url(#rightFace)"/>
+  <!-- Glowing AI Visor Accent on Top -->
+  <polygon points="32,16 42,21.5 32,27 22,21.5" fill="#e0f2fe" opacity="0.9"/>
+  <!-- Crisp Studio Rim -->
+  <rect x="1" y="1" width="62" height="62" rx="13" fill="none" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5"/>
 </svg>

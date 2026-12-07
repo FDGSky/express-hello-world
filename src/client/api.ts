@@ -47,13 +47,15 @@ export async function checkAuthGate(): Promise<{ gateEnabled: boolean; unlocked:
   return res.json();
 }
 
-export async function unlockAccessGate(code: string): Promise<boolean> {
+export async function unlockAccessGate(code: string): Promise<{ ok: boolean; error?: string }> {
   const res = await fetch('/api/auth/unlock', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ code }),
   });
-  return res.ok;
+  if (res.ok) return { ok: true };
+  const body = (await res.json().catch(() => null)) as { error?: string } | null;
+  return { ok: false, error: body?.error || `Access denied (HTTP ${res.status}).` };
 }
 
 export async function fetchBootstrap(): Promise<BootstrapPayload> {
