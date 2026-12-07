@@ -9,6 +9,7 @@ import { store } from '../db/store.js';
 import { sseHub } from './sse.js';
 import { detectHighImportance, runSecurityGuard, type UploadedFileInput } from './securityGuard.js';
 import {
+  INAPPROPRIATE_SENTINEL,
   detectMessageLanguage,
   generateSupportDraft,
   runFourModelJury,
@@ -252,12 +253,13 @@ export async function processIncomingCustomerMessage(params: {
       .flatMap((s) => s.checks)
       .find((c) => c.status === 'fail');
     const blockReason = failedCheck?.detail || 'Malicious payload quarantined.';
-    const isAbuseBlock = failedCheck?.engine === 'Abusive & Explicit Content Shield';
+    const isSexualMorbidBlock = failedCheck?.engine === 'Sexual, Morbid & NSFW Content Shield';
+    const isAbuseBlock = isSexualMorbidBlock || failedCheck?.engine === 'Abusive & Explicit Content Shield';
 
     const alertReply = isAbuseBlock
       ? detectedLang === 'Español'
-        ? `⚠️ Alerta de Moderación (${org.name}): Tu mensaje fue bloqueado automáticamente por contener lenguaje explícito, ofensivo o inapropiado. Nuestro equipo solo atiende consultas respetuosas sobre nuestros servicios.`
-        : `⚠️ Moderation Alert (${org.name}): Your message was automatically blocked for containing explicit, abusive, or inappropriate language. Our team only responds to respectful service inquiries.`
+        ? `⚠️ Alerta de Moderación (${org.name}): Tu mensaje fue rechazado automáticamente por contener lenguaje sexual, morboso, explícito u ofensivo. Este canal solo atiende consultas respetuosas relacionadas con nuestros servicios.`
+        : `⚠️ Moderation Alert (${org.name}): Your message was automatically rejected for containing sexual, suggestive, explicit, or abusive language. This channel only responds to respectful business inquiries.`
       : detectedLang === 'Español'
         ? `⚠️ Alerta de Seguridad (${org.name}): Se ha encontrado contenido malicioso o inseguro en tu mensaje o archivo adjunto (${blockReason}) y fue bloqueado automáticamente. Por favor reenvía tu consulta sin enlaces sospechosos ni archivos peligrosos.`
         : `⚠️ Security Alert (${org.name}): Malicious or unsafe content was detected in your message or attachment (${blockReason}) and was automatically blocked. Please resend without suspicious links or unsafe files.`;
@@ -272,9 +274,9 @@ export async function processIncomingCustomerMessage(params: {
       'security_blocked',
       ticketCode,
       org.slug,
-      isAbuseBlock ? 'DWIGHT — ABUSE SHIELD!' : 'DWIGHT — RED ALERT!',
+      isSexualMorbidBlock ? 'DWIGHT — NSFW/MORBO SHIELD!' : isAbuseBlock ? 'DWIGHT — ABUSE SHIELD!' : 'DWIGHT — RED ALERT!',
       isAbuseBlock
-        ? `BLOCKED! Explicit/abusive message quarantined before reaching Pam (0 AI tokens spent). Boss can permanently block this number!`
+        ? `BLOCKED! Sexual, morbid, or abusive message quarantined before reaching Pam (0 AI tokens spent). Boss can permanently block & ignore this number!`
         : `THREAT NEUTRALIZED! ${blockReason} Sent automatic security warning to sender — Boss can permanently block this number!`,
       `${ticketCode} • QUARANTINED`
     );
@@ -288,9 +290,11 @@ export async function processIncomingCustomerMessage(params: {
       ticketId,
       sender: 'agent',
       text: alertReply,
-      badge: isAbuseBlock
-        ? '🛡️ Security Guard • Abuse & Harassment Shield'
-        : '🛡️ Security Guard • Automated Threat Alert',
+      badge: isSexualMorbidBlock
+        ? '🛡️ Security Guard • Sexual & Morbid Content Shield'
+        : isAbuseBlock
+          ? '🛡️ Security Guard • Abuse & Harassment Shield'
+          : '🛡️ Security Guard • Automated Threat Alert',
       createdAt: new Date().toISOString(),
     });
 
@@ -298,7 +302,7 @@ export async function processIncomingCustomerMessage(params: {
       org.id,
       ticketCode,
       'Security Dwight',
-      isAbuseBlock ? 'ABUSE_QUARANTINED' : 'THREAT_QUARANTINED',
+      isSexualMorbidBlock ? 'SEXUAL_MORBID_QUARANTINED' : isAbuseBlock ? 'ABUSE_QUARANTINED' : 'THREAT_QUARANTINED',
       blockReason,
       'error'
     );
@@ -373,6 +377,53 @@ export async function processIncomingCustomerMessage(params: {
     attachments: security.attachments,
     extractedFileNotes: security.extractedFileNotes,
   });
+
+  // Layer-2 Semantic Moderation Catch: if Pam detected subtle sexual/morbid/creepy insinuation, quarantine immediately!
+  if (supportResult.draft.includes(INAPPROPRIATE_SENTINEL)) {
+    const modReply =
+      detectedLang === 'Español'
+        ? `⚠️ Alerta de Moderación (${org.name}): Tu mensaje fue rechazado automáticamente por contener lenguaje o insinuaciones sexuales, morbosas o inapropiadas. Solo atendemos consultas respetuosas sobre nuestros servicios.`
+        : `⚠️ Moderation Alert (${org.name}): Your message was automatically rejected for containing sexual, suggestive, or inappropriate content. We only respond to respectful service inquiries.`;
+
+    ticket.securityVerdict = 'blocked';
+    ticket.status = 'quarantined';
+    ticket.draftReply = '';
+    ticket.finalReply = modReply;
+    ticket.escalationReasons = ['Rejected by Semantic Moderation Shield: subtle sexual, morbid, or harassing insinuation.'];
+    ticket.resolvedAt = new Date().toISOString();
+    await store.upsertTicket(ticket);
+
+    emitOfficeEvent(
+      'security_blocked',
+      ticketCode,
+      org.slug,
+      'PAM & DWIGHT — NSFW REJECTED!',
+      'Subtle sexual/morbid insinuation caught & rejected! Zero quote sent — Boss can permanently block this sender.',
+      `${ticketCode} • QUARANTINED`
+    );
+
+    await store.addMessage({
+      id: `msg_${crypto.randomUUID().slice(0, 10)}`,
+      organizationId: org.id,
+      orgSlug: org.slug,
+      customerPhone,
+      ticketId,
+      sender: 'agent',
+      text: modReply,
+      badge: '🛡️ Moderation Shield • Sexual & Morbid Content Rejected',
+      createdAt: new Date().toISOString(),
+    });
+
+    await logAudit(
+      org.id,
+      ticketCode,
+      'Pam + Dwight Moderation',
+      'SEMANTIC_NSFW_REJECTED',
+      'Subtle sexual, morbid, or inappropriate insinuation rejected before reaching Jury.',
+      'error'
+    );
+    return ticket;
+  }
 
   ticket.extractedFacts = supportResult.extractedFacts;
   ticket.draftReply = supportResult.draft;

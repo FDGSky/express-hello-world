@@ -34,7 +34,7 @@ STRICT TENANT ISOLATION:
     calendarSlots:
       '12/05/2026 10:00 AM EST (Crew #2), 12/06/2026 9:00 AM EST (Crew #1), 12/08/2026 2:00 PM EST (Crew #3)',
     forbiddenTopics:
-      'Real estate listings, condos, mortgages, HOA down payments, home sales, or discounts greater than 10%.',
+      'Real estate listings, condos, mortgages, HOA down payments, home sales, discounts greater than 10%, or any sexual, erotic, morbid ("morboso"), suggestive, or harassing content.',
     approvalMode: 'auto_pilot',
     minJuryScore: 80,
     sensitiveKeywords: ['discount', 'descuento', 'refund', 'reembolso', 'damage', 'complaint', 'queja', 'lawsuit', 'cancel', '50%', '30%', '25%'],
@@ -66,7 +66,7 @@ STRICT TENANT ISOLATION:
     calendarSlots:
       '12/02/2026 4:00 PM EST (Advisor Laura), 12/04/2026 11:00 AM EST (Advisor Marco), 12/06/2026 3:00 PM EST (Advisor Sofia)',
     forbiddenTopics:
-      'House cleaning packages, maid services, janitorial pricing, or verbal price discounts over SMS.',
+      'House cleaning packages, maid services, janitorial pricing, verbal price discounts over SMS, or any sexual, erotic, morbid ("morboso"), suggestive, or harassing content.',
     approvalMode: 'auto_pilot',
     minJuryScore: 80,
     sensitiveKeywords: ['discount', 'descuento', 'contract', 'contrato', 'escrow', 'earnest', 'deposit', 'complaint', 'queja', 'commission', 'legal', '20%', '25%'],

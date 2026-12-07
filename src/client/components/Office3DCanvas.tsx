@@ -1284,9 +1284,9 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         dwight: {
           key: 'dwight',
           title: 'DWIGHT — Security Officer',
-          role: 'Local Threat & Abuse Shield + VIP Triage',
-          model: 'Magic Bytes + SSRF/URL Heuristics + EICAR + Prompt-Injection & Abuse Shield',
-          desc: 'Guards the SMS door from behind his desk. Auto-blocks malicious links/files and explicit/abusive messages before reaching Pam, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager on VIP deals.',
+          role: 'Local Threat, NSFW/Morbo & Abuse Shield + VIP Triage',
+          model: 'Magic Bytes + SSRF/URL Heuristics + EICAR + Prompt-Injection & Sexual/Morbid/Abuse Shield',
+          desc: 'Guards the SMS door from behind his desk. Auto-blocks malicious links/files and rejects sexual, morbid, explicit, or abusive messages before reaching Pam, enforces CRM blocklists, and wakes the Sleeping GPT-5 Manager on VIP deals.',
         },
         pam: {
           key: 'pam',

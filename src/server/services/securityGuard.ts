@@ -398,8 +398,73 @@ function summarizeVerdict(checks: SecurityCheckDetail[]): { verdict: SecurityVer
   return { verdict: 'safe', riskScore: 5 };
 }
 
+function normalizeModerationText(raw: string): { ascii: string; deobfuscated: string; rawLower: string } {
+  const rawLower = raw.toLowerCase();
+  const ascii = rawLower
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  // Normalize common leetspeak & stretched letters (e.g. "s3x0", "m0rb0s0", "n.u.d.e.s", "seeeexooo")
+  const deobfuscated = ascii
+    .replace(/(?<=[a-z0-9])[._*\-]+(?=[a-z0-9])/g, '')
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/4/g, 'a')
+    .replace(/@/g, 'a')
+    .replace(/5/g, 's')
+    .replace(/7/g, 't')
+    .replace(/([a-z])\1{2,}/g, '$1');
+
+  return { ascii, deobfuscated, rawLower };
+}
+
+// Explicit sexual, erotic, creepy & morbid ("morboso") terms in Spanish & English
+const SEXUAL_MORBID_TERMS_REGEX =
+  /\b(sexo|sexual|sexuales|sexting|sext|sexy|sexys|erotico|erotica|eroticos|eroticas|erotic|porno|pornografia|porn|pornhub|onlyfans|xxx|nsfw|fetiche|fetiches|fetish|kinky|bdsm|swinger|escort|escorts|prepago|prepagos|prostituta|prostitucion|orgasmo|orgasmos|orgasm|masturbar\w*|masturbat\w*|paja|pajear\w*|correrse|correrme|eyacular|eyaculacion|cumming|horny|cachondo|cachonda|cachondos|calentura|excitado|excitada|excitar\w*|aroused|morbo|morboso|morbosa|morbosos|morbosear\w*|pervertido|pervertida|pervert|lujuria|lujurioso|libidinoso|sensual|sensuales|striptease|stripper|lap\s+dance|table\s+dance|sugar\s+daddy|sugar\s+baby|friends\s+with\s+benefits|fwb|threesome|gangbang|milf|dilf|hentai|camgirl|lenceria|lingerie|tanga|tangas|hilo\s+dental|colaless|babydoll|panties|braless|topless|desnuda|desnudo|desnudas|desnudos|encuerada|encuerado|en\s+pelotas|sin\s+ropa|naked|nude|nudes|fotopolla|dickpic|dick\s+pic|boobs|tits|titties|nipples|pezones|senos|pechos|tetas|tetona|culona|nalgas|nalguear|spank|spanking|vagina|vulva|clitoris|pene|penis|cock|dick|pussy|cunt|testiculos|ballsack|anal|sexo\s+oral|oral\s+sex|blowjob|handjob|footjob|rimjob|mamada|mamadas|mamar|mamame|chupar|chupa|chupame|chupamela|lamer|lameme|gemir|gimiendo|moaning|manosear\w*|grope|groping|molest|sobarte|frotarte|penetrar|penetracion|follar\w*|cogerme|cogeme|cogerte|cojer\w*|singar|culiar|culear|vibrador|consolador|dildo|motel|condon|condones|preservativo|lubricante|mamacita|mamasita|papacito)\b/i;
+
+// Context-aware creepy, morbid ("morboso"), or sexual-advance phrases (avoids false positives on cleaning/real estate)
+const SEXUAL_MORBID_PHRASES_REGEX =
+  /(final\s+feliz|happy\s+ending|servicios?\s+(intimos?|sexuales?|eroticos?|especiales\s+privados?)|masaje\s+(erotico|sensual|con\s+final)|cuerpo\s+a\s+cuerpo|body\s+to\s+body|dama\s+de\s+compania|chica\s+de\s+compania|acompanante\s+(privad\w*|intimo|sexual)|dirty\s+talk|hablame\s+sucio|cosas\s+(sucias|ricas|prohibidas|intimas)|hacer\s+travesuras|ponerte\s+en\s+cuatro|en\s+cuatro|de\s+perrito|doggy\s+style|sit\s+on\s+my\s+face|sientate\s+en\s+mi\s+cara|hacer\s+el\s+amor|hazme\s+el\s+amor|hacerme\s+el\s+amor|hacerte\s+mi[ao]|pasarla\s+rico|turn\s+me\s+on|lick\s+me|send\s+nudes|hook\s*up\s+with\s+me|que\s+(llevas|traes)\s+puesto|what\s+are\s+you\s+wearing|(manda\w*|envia\w*|pasa\w*|quiero|vende\w*)\s+(el\s+|tu\s+|un\s+)?packs?\b|(limpi\w*|ven\w*|atiend\w*|clean\w*|come\s+over)\s+.{0,25}(bikini|ropa\s+interior|calzones|brasier|sosten|tanga|lenceria|poca\s+ropa|sin\s+ropa|desnud\w*|naked|underwear|lingerie|skimpy|sexy\s+outfit|maid\s+outfit|french\s+maid)|(mandame|enviame|pasame|manda|envia|pasa|send|show)\s+.{0,25}(foto|fotos|video|videos|pic|pics|photo|photos)\s+.{0,20}(tuya|tuyas|sexy|sexys|caliente|calientes|atrevida|atrevidas|intima|intimas|sin\s+ropa|desnud\w*|bikini|tanga|lenceria|hot|nude|dirty|lewd|explicit|of\s+you|body)|(quiero|me\s+gustaria|quisiera|i\s+want\s+to|wanna|let'?s)\s+.{0,22}(verte\s+sin\s+ropa|ver\s+tu\s+cuerpo|acostarme|acostarnos|dormir\s+contigo|pasar\s+la\s+noche\s+contigo|venir\s+a\s+mi\s+cama|en\s+mi\s+cama|besarte|tocarte|desvestirte|desnudarte|sleep\s+with\s+you|get\s+in\s+bed|come\s+to\s+my\s+bed|see\s+your\s+body|undress|kiss\s+you|touch\s+you)|(estoy|estas|ando|me\s+pones|ponerte)\s+(bien\s+|muy\s+)?caliente|(eres|estas|que)\s+(muy\s+|bien\s+)?(rica|riquisima|buenisima|sabrosa)|(chicas?|mujeres?|mujer|empleadas?|muchachas?|senoritas?|girls?|maids?|cleaners?)\s+.{0,25}(joven(?:es)?|bonitas?|guapas?|lindas?|sexys?|buenas?|ricas?|hot|sexy|cute|young|pretty|solteras?|single)|(pago|propina|tip|pay)\s+(extra|mas|doble)\s+.{0,25}(otra\s+cosa|quedar\w*|sola|solas|privad\w*|intimo|special|stay\s+after|something\s+else|favors?)|(vienes|ven)\s+sola\s+.{0,20}(noche|habitacion|cuarto|cama|hotel|motel))/i;
+
+// Explicit raw-lowercase-only check for words where diacritic stripping could collide (e.g. "año" vs "ano")
+const RAW_SEXUAL_EXACT_REGEX = /\b(por\s+el\s+ano|en\s+el\s+ano|only\s*fans)\b/i;
+
+// Verbal abuse, slurs, violent threats & profanity (ES + EN)
 const ABUSIVE_CONTENT_REGEX =
-  /\b(chupar|chupa|ch[uú]pame|mamada|mamar|m[aá]mame|verga|vergas|pito|polla|pene|culo|tetas|nalgas|follar|cogerme|c[oó]geme|cojer|puta|puto|putas|putos|hijueputa|hdp|chinga|chingar|chingada|pendejo|pendeja|cabr[oó]n|mierda|zorra|perra|maric[oó]n|joder|culero|malparido|gonorrea|desnuda|desnudo|sexo\s+oral|hazme\s+el\s+amor|te\s+voy\s+a\s+matar|matarte|fuck|fucking|fucker|motherfucker|suck\s+my|blowjob|handjob|dick|cock|pussy|cunt|bitch|whore|slut|bastard|asshole|send\s+nudes|nudes|horny|jerk\s+off|rape|kill\s+you|murder\s+you|shoot\s+you|kys|faggot|nigger)\b/i;
+  /\b(verga|vergas|pito|polla|culo|puta|puto|putas|putos|hijueputa|hdp|chinga|chingar|chingada|pendejo|pendeja|cabron|mierda|zorra|perra|maricon|joder|culero|malparido|gonorrea|te\s+voy\s+a\s+matar|matarte|violar|violarte|fuck|fucking|fucker|motherfucker|bitch|whore|slut|bastard|asshole|jerk\s+off|rape|kill\s+you|murder\s+you|shoot\s+you|kys|faggot|nigger)\b/i;
+
+export function detectSexualOrAbusiveContent(messageText: string): {
+  matched: boolean;
+  category: 'sexual_morbid' | 'abusive' | null;
+  detail: string;
+} {
+  const { ascii, deobfuscated, rawLower } = normalizeModerationText(messageText);
+
+  if (
+    SEXUAL_MORBID_TERMS_REGEX.test(ascii) ||
+    SEXUAL_MORBID_TERMS_REGEX.test(deobfuscated) ||
+    SEXUAL_MORBID_PHRASES_REGEX.test(ascii) ||
+    SEXUAL_MORBID_PHRASES_REGEX.test(deobfuscated) ||
+    RAW_SEXUAL_EXACT_REGEX.test(rawLower)
+  ) {
+    return {
+      matched: true,
+      category: 'sexual_morbid',
+      detail: 'BLOCKED: Sexual, erotic, suggestive, or morbid ("morboso") content detected and rejected before reaching AI agents.',
+    };
+  }
+
+  if (ABUSIVE_CONTENT_REGEX.test(ascii) || ABUSIVE_CONTENT_REGEX.test(deobfuscated)) {
+    return {
+      matched: true,
+      category: 'abusive',
+      detail: 'BLOCKED: Explicit, abusive, or harassing language detected before reaching AI agents.',
+    };
+  }
+
+  return { matched: false, category: null, detail: '' };
+}
 
 export async function runSecurityGuard(
   ticketId: string,
@@ -411,8 +476,10 @@ export async function runSecurityGuard(
   const extractedFileNotes: string[] = [];
   let overallVerdict: SecurityVerdict = 'safe';
 
-  // 1. Check message text for EICAR, XSS/injection, AI Prompt Injection (EN/ES), or Abusive / Explicit Harassment
+  // 1. Check message text for EICAR, XSS/injection, AI Prompt Injection (EN/ES), or Sexual / Morbid / Abusive Content
   const msgChecks: SecurityCheckDetail[] = [];
+  const moderationHit = detectSexualOrAbusiveContent(messageText);
+
   if (messageText.includes(EICAR_SIGNATURE)) {
     msgChecks.push({
       engine: 'EICAR Antivirus Signature',
@@ -439,17 +506,20 @@ export async function runSecurityGuard(
       status: 'fail',
       detail: 'BLOCKED: Prompt-injection / jailbreak attempt detected before reaching AI agents!',
     });
-  } else if (ABUSIVE_CONTENT_REGEX.test(messageText)) {
+  } else if (moderationHit.matched) {
     msgChecks.push({
-      engine: 'Abusive & Explicit Content Shield',
+      engine:
+        moderationHit.category === 'sexual_morbid'
+          ? 'Sexual, Morbid & NSFW Content Shield'
+          : 'Abusive & Explicit Content Shield',
       status: 'fail',
-      detail: 'BLOCKED: Explicit, abusive, or harassing language detected before reaching AI agents.',
+      detail: moderationHit.detail,
     });
   } else {
     msgChecks.push({
-      engine: 'Message, Prompt-Injection & Abuse Shield',
+      engine: 'Message, Prompt-Injection & Sexual/Abuse Shield',
       status: 'pass',
-      detail: 'No script injection, jailbreak attempts, abusive content, or malicious text signatures detected.',
+      detail: 'No script injection, jailbreak attempts, sexual/morbid content, abusive language, or malicious signatures detected.',
     });
   }
 
