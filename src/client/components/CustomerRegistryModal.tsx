@@ -47,6 +47,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
   const [phone, setPhone] = useState('');
   const [language, setLanguage] = useState('English');
   const [notes, setNotes] = useState('');
+  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -72,13 +73,23 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim()) return;
+    const cleanName = name.trim();
+    const cleanPhone = phone.trim();
+    if (!cleanName) {
+      setFormError('Enter the client’s name (e.g., Carlos Mendez).');
+      return;
+    }
+    if (cleanPhone.replace(/\D/g, '').length < 7) {
+      setFormError('Enter a valid phone number with at least 7 digits (e.g., +1 (786) 555-9012).');
+      return;
+    }
+    setFormError('');
     setSaving(true);
     try {
       await onSaveCustomer({
         orgSlug: activeOrg.slug,
-        name: name.trim(),
-        phone: phone.trim(),
+        name: cleanName,
+        phone: cleanPhone,
         language,
         notes: notes.trim(),
         status: 'active',
@@ -99,14 +110,14 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+      className="ui-backdrop-in fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
     >
-      <div className="w-full max-w-4xl max-h-[88vh] overflow-hidden flex flex-col rounded-2xl bg-[#0f1726] border border-sky-500/40 shadow-2xl text-xs">
+      <div className="ui-modal-in w-full max-w-4xl max-h-[88vh] overflow-hidden flex flex-col rounded-2xl bg-[#0f1726] border border-sky-500/40 shadow-2xl text-xs">
         {/* Header */}
         <div className="px-5 py-4 bg-[#152035] border-b border-slate-700/80 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300">
-              <Users className="w-5 h-5" />
+              <Users className="w-5 h-5" aria-hidden="true" />
             </div>
             <div>
               <h2 id="crm-modal-title" className="font-bold text-sm text-white flex items-center gap-2">
@@ -116,7 +127,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
                 </span>
               </h2>
               <p className="text-[11px] text-slate-400">
-                {activeOrg.name} • Manage clients, custom phone numbers, languages, VIP status & security blocks.
+                {activeOrg.name} • Manage clients, custom phone numbers, languages, VIP status &amp; security blocks.
               </p>
             </div>
           </div>
@@ -124,76 +135,92 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
             type="button"
             aria-label="Close Customer Registry modal"
             onClick={onClose}
-            className="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+            className="btn-press p-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Add Custom Phone Number Form */}
         <form
           onSubmit={handleAdd}
-          className="px-5 py-3 bg-[#0c1320] border-b border-slate-800 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
+          noValidate
+          className="px-5 py-3 bg-[#0c1320] border-b border-slate-800 space-y-2"
         >
-          <div className="sm:col-span-3">
-            <label className="block text-[10px] font-bold text-slate-400 mb-1">CLIENT NAME</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g., Carlos Mendez"
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+            <div className="sm:col-span-3">
+              <label className="block text-[10px] font-bold text-slate-400 mb-1">CLIENT NAME</label>
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  if (formError) setFormError('');
+                }}
+                placeholder="e.g., Carlos Mendez"
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="sm:col-span-3">
+              <label className="block text-[10px] font-bold text-slate-400 mb-1">CUSTOM PHONE NUMBER</label>
+              <input
+                type="text"
+                value={phone}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  if (formError) setFormError('');
+                }}
+                placeholder="+1 (786) 555-9012"
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[10px] font-bold text-slate-400 mb-1">LANGUAGE</label>
+              <select
+                aria-label="Customer language"
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full px-2 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs"
+              >
+                <option value="English">English</option>
+                <option value="Español">Español</option>
+                <option value="Bilingual">Bilingual</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="block text-[10px] font-bold text-slate-400 mb-1">NOTES</label>
+              <input
+                type="text"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Optional CRM note..."
+                className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <button
+                type="submit"
+                disabled={saving}
+                className="btn-press w-full py-1.5 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-extrabold flex items-center justify-center gap-1"
+              >
+                <UserPlus className="w-3.5 h-3.5" aria-hidden="true" /> {saving ? 'Saving…' : 'Add'}
+              </button>
+            </div>
           </div>
-          <div className="sm:col-span-3">
-            <label className="block text-[10px] font-bold text-slate-400 mb-1">CUSTOM PHONE NUMBER</label>
-            <input
-              type="text"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="+1 (786) 555-9012"
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-[10px] font-bold text-slate-400 mb-1">LANGUAGE</label>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full px-2 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs"
-            >
-              <option value="English">English</option>
-              <option value="Español">Español</option>
-              <option value="Bilingual">Bilingual</option>
-            </select>
-          </div>
-          <div className="sm:col-span-2">
-            <label className="block text-[10px] font-bold text-slate-400 mb-1">NOTES</label>
-            <input
-              type="text"
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Optional CRM note..."
-              className="w-full px-2.5 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
-            />
-          </div>
-          <div className="sm:col-span-2">
-            <button
-              type="submit"
-              disabled={saving || !name.trim() || !phone.trim()}
-              className="w-full py-1.5 px-3 rounded-lg bg-sky-500 hover:bg-sky-400 disabled:opacity-40 text-slate-950 font-extrabold flex items-center justify-center gap-1"
-            >
-              <UserPlus className="w-3.5 h-3.5" /> Add
-            </button>
-          </div>
+          {formError && (
+            <p role="alert" className="text-[11px] text-rose-300 font-semibold">
+              {formError}
+            </p>
+          )}
         </form>
 
         {/* Search + Filter */}
         <div className="px-5 py-2.5 bg-[#0f1726] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div className="relative flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Search customers by name, phone, language, or note"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, phone, language, or note..."
@@ -206,7 +233,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
                 key={st}
                 type="button"
                 onClick={() => setFilterStatus(st)}
-                className={`px-2.5 py-1 rounded-lg font-bold capitalize border text-[11px] ${
+                className={`btn-press px-2.5 py-1 rounded-lg font-bold capitalize border text-[11px] tabular-nums ${
                   filterStatus === st
                     ? 'bg-sky-500/20 text-sky-300 border-sky-400/60'
                     : 'bg-slate-900 text-slate-400 border-slate-700'
@@ -221,8 +248,29 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
         {/* Customer Table */}
         <div className="flex-1 overflow-y-auto p-4 space-y-2">
           {visible.length === 0 ? (
-            <div className="text-center py-10 text-slate-400">
-              No clients match this filter yet. Add a custom number above!
+            <div className="text-center py-10 space-y-2.5 text-slate-400">
+              <div className="font-bold text-slate-200">
+                {search.trim()
+                  ? `No clients matching “${search.trim()}”`
+                  : `No ${filterStatus === 'all' ? '' : `${filterStatus} `}clients yet`}
+              </div>
+              <p className="text-[11px]">
+                {search.trim() || filterStatus !== 'all'
+                  ? 'Reset your search or status filter to view all registered customers.'
+                  : 'Add a custom client phone number above to start a bilingual SMS thread.'}
+              </p>
+              {(search.trim() || filterStatus !== 'all') && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearch('');
+                    setFilterStatus('all');
+                  }}
+                  className="btn-press px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-300 font-bold text-[11px]"
+                >
+                  Clear Search &amp; Show All ({orgCustomers.length})
+                </button>
+              )}
             </div>
           ) : (
             visible.map((c) => (

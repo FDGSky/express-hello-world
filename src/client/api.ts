@@ -41,6 +41,14 @@ export function formatEstDateTime(iso: string): string {
   }
 }
 
+export function splitFileName(filename: string): { base: string; ext: string } {
+  const dot = filename.lastIndexOf('.');
+  if (dot <= 0 || dot >= filename.length - 1) {
+    return { base: filename, ext: '' };
+  }
+  return { base: filename.slice(0, dot), ext: filename.slice(dot) };
+}
+
 export async function checkAuthGate(): Promise<{ gateEnabled: boolean; unlocked: boolean }> {
   const res = await fetch('/api/auth/check');
   if (!res.ok) throw new Error('Failed to check access gate');

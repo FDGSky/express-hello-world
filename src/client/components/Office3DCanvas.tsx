@@ -1830,11 +1830,11 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
             onClick={resetCamera}
             aria-label="Reset 3D camera view"
             title="Reset 3D camera angle"
-            className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold flex items-center gap-1 border border-slate-600/60"
+            className="btn-press px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px] font-semibold flex items-center gap-1 border border-slate-600/60"
           >
             <RotateCcw className="w-3 h-3" aria-hidden="true" /> Reset View
           </button>
-          <span className="font-mono text-[10px] text-slate-400 hidden sm:inline">
+          <span className="font-mono text-[10px] text-slate-400 hidden sm:inline tabular-nums">
             Tickets: <strong className="text-white">{totalProcessed}</strong> • Blocked:{' '}
             <strong className="text-rose-400">{totalBlocked}</strong>
           </span>
@@ -1842,7 +1842,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
       </div>
 
       {/* Business-Scoped Executive KPI Strip */}
-      <div className="bg-[#0b111d] px-3 py-1.5 border-b border-slate-800 grid grid-cols-4 gap-2 text-[10px] font-mono shrink-0">
+      <div className="bg-[#0b111d] px-3 py-1.5 border-b border-slate-800 grid grid-cols-4 gap-2 text-[10px] font-mono tabular-nums shrink-0">
         <div className="text-center">
           <span className="text-slate-400">JURY AVG </span>
           <strong className={avgJuryPct === null ? 'text-slate-400' : 'text-emerald-400'}>
@@ -1919,7 +1919,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
 
         {/* Compact Clickable Character Inspector Overlay */}
         {inspected && (
-          <div className="absolute bottom-2 left-2 right-2 max-h-[46%] overflow-y-auto bg-[#0d1526]/95 border border-sky-400/60 rounded-xl p-2.5 text-xs shadow-2xl backdrop-blur">
+          <div className="ui-pop-in absolute bottom-2 left-2 right-2 max-h-[46%] overflow-y-auto bg-[#0d1526]/95 border border-sky-400/60 rounded-xl p-2.5 text-xs shadow-2xl backdrop-blur">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="font-bold text-amber-300 text-xs truncate">{inspected.title}</div>

@@ -36,20 +36,20 @@ export const TraceLogsModal: React.FC<TraceLogsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+      className="ui-backdrop-in fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
     >
-      <div className="w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#101828] border border-slate-600 shadow-2xl p-5 space-y-3 text-xs">
+      <div className="ui-modal-in w-full max-w-3xl max-h-[88vh] flex flex-col rounded-2xl bg-[#101828] border border-slate-600 shadow-2xl p-5 space-y-3 text-xs">
         <div className="flex items-center justify-between border-b border-slate-700 pb-3">
           <h2 id="logs-modal-title" className="font-bold text-sm text-amber-400 flex items-center gap-2">
-            <ScrollText className="w-4 h-4" /> SECURITY GUARD SCANS & OFFICE AUDIT LOG
+            <ScrollText className="w-4 h-4" aria-hidden="true" /> SECURITY GUARD SCANS &amp; OFFICE AUDIT LOG
           </h2>
           <button
             type="button"
             aria-label="Close Security Scans and Audit Log modal"
             onClick={onClose}
-            className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
+            className="btn-press p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -57,7 +57,7 @@ export const TraceLogsModal: React.FC<TraceLogsModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('security')}
-            className={`px-4 py-1.5 rounded-lg font-bold border ${
+            className={`btn-press px-4 py-1.5 rounded-lg font-bold border tabular-nums ${
               tab === 'security'
                 ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500'
                 : 'bg-slate-900 text-slate-400 border-slate-700'
@@ -68,7 +68,7 @@ export const TraceLogsModal: React.FC<TraceLogsModalProps> = ({
           <button
             type="button"
             onClick={() => setTab('audit')}
-            className={`px-4 py-1.5 rounded-lg font-bold border ${
+            className={`btn-press px-4 py-1.5 rounded-lg font-bold border tabular-nums ${
               tab === 'audit'
                 ? 'bg-sky-500/20 text-sky-300 border-sky-500'
                 : 'bg-slate-900 text-slate-400 border-slate-700'

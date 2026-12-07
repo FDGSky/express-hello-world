@@ -142,9 +142,9 @@ export const RulesConfigModal: React.FC<RulesConfigModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
+      className="ui-backdrop-in fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3"
     >
-      <div className="w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl bg-[#101828] border border-indigo-500/40 shadow-2xl text-xs">
+      <div className="ui-modal-in w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden rounded-2xl bg-[#101828] border border-indigo-500/40 shadow-2xl text-xs">
         {/* Sticky Modal Header */}
         <div className="px-5 py-3.5 bg-[#152035] border-b border-slate-700/80 flex items-center justify-between gap-2 shrink-0">
           <div>

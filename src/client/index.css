@@ -24,8 +24,24 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+a {
+  text-underline-offset: 0.2em;
+}
+
+sup {
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+  top: -0.5em;
+}
+
 .font-pixel {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+.opt-center {
+  text-box-trim: trim-both;
+  text-box-edge: cap alphabetic;
 }
 
 .office-shell {
@@ -44,15 +60,118 @@ body {
 .action-btn {
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
-  transition: transform 0.1s ease, filter 0.15s ease, background-color 0.15s ease;
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 150ms ease-out,
+    background-color 150ms ease-out;
 }
 
 .action-btn:hover {
   filter: brightness(1.08);
 }
 
-.action-btn:active {
-  transform: translateY(1px);
+.action-btn:active:not(:disabled),
+.btn-press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.btn-press {
+  transition:
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    opacity 150ms ease-out;
+}
+
+.safe-bottom-nav {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+@keyframes ui-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes ui-modal-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes ui-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes ui-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes ui-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.ui-backdrop-in {
+  animation: ui-backdrop-in 150ms ease-out both;
+}
+
+.ui-modal-in {
+  animation: ui-modal-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-pop-in {
+  animation: ui-pop-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-card-in {
+  animation: ui-card-in 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.ui-skeleton {
+  background: linear-gradient(90deg, rgba(30, 41, 59, 0.55) 25%, rgba(51, 65, 85, 0.7) 50%, rgba(30, 41, 59, 0.55) 75%);
+  background-size: 200% 100%;
+  animation: ui-shimmer 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-backdrop-in,
+  .ui-modal-in,
+  .ui-pop-in,
+  .ui-card-in,
+  .ui-skeleton {
+    animation: none !important;
+  }
+  .action-btn,
+  .btn-press {
+    transition: none !important;
+  }
 }
 
 .phone-frame {

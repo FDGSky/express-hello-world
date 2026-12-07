@@ -17,6 +17,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  WifiOff,
 } from 'lucide-react';
 import type { BootstrapPayload, OfficeEvent } from '../shared/types.js';
 import {
@@ -51,6 +52,10 @@ export const App: React.FC = () => {
   const [pinError, setPinError] = useState('');
   const [bootSeconds, setBootSeconds] = useState(0);
   const [bootAttempt, setBootAttempt] = useState(0);
+  const [isOnline, setIsOnline] = useState(() =>
+    typeof navigator === 'undefined' ? true : navigator.onLine
+  );
+  const [sseReconnecting, setSseReconnecting] = useState(false);
 
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [activeOrgSlug, setActiveOrgSlug] = useState<'cleaning' | 'real_estate'>('cleaning');
@@ -77,6 +82,7 @@ export const App: React.FC = () => {
   } | null>(null);
 
   const sseConnectedRef = useRef(false);
+  const sseHadConnectedRef = useRef(false);
   const terminalWaitersRef = useRef<Map<string, (evt: OfficeEvent) => void>>(new Map());
   const terminalSeenRef = useRef<Set<string>>(new Set());
 
@@ -100,6 +106,21 @@ export const App: React.FC = () => {
   }, []);
 
   const [authReady, setAuthReady] = useState(false);
+
+  // Track browser online/offline state so cached UI stays usable instead of breaking silently
+  useEffect(() => {
+    const onOnline = () => {
+      setIsOnline(true);
+      void loadAll();
+    };
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [loadAll]);
 
   // Track cold-start elapsed seconds while waiting on initial auth/bootstrap
   useEffect(() => {
@@ -152,6 +173,12 @@ export const App: React.FC = () => {
       },
       (connected) => {
         sseConnectedRef.current = connected;
+        if (connected) {
+          sseHadConnectedRef.current = true;
+          setSseReconnecting(false);
+        } else if (sseHadConnectedRef.current) {
+          setSseReconnecting(true);
+        }
       }
     );
     return () => cleanupSse();
@@ -341,35 +368,82 @@ export const App: React.FC = () => {
 
   if (!data) {
     return (
-      <main className="min-h-screen flex flex-col items-center justify-center p-6 bg-[#060911] text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
-          <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
-        </div>
-        <div className="space-y-1 max-w-sm">
-          <h1 className="text-base font-bold text-white">
-            {errorBanner ? 'Could Not Reach Mini Office AI HQ' : 'Booting Mini Office AI 3D HQ…'}
-          </h1>
-          <p className="text-xs text-slate-400 leading-relaxed">
-            {errorBanner
-              ? errorBanner
-              : bootSeconds >= 5
-                ? `Waking cloud server (${bootSeconds}s elapsed — cold starts can take up to 40 seconds).`
-                : 'Checking authorization & connecting to Neon PostgreSQL…'}
-          </p>
-        </div>
-        {(errorBanner || bootSeconds >= 12) && (
-          <button
-            type="button"
-            onClick={() => {
-              setBootSeconds(0);
-              setBootAttempt((n) => n + 1);
-            }}
-            className="min-h-[44px] px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
-          >
-            Retry Connection
-          </button>
-        )}
-      </main>
+      <div className="h-[100dvh] flex flex-col p-2 md:p-3 max-w-[1720px] mx-auto space-y-2 overflow-hidden bg-[#060911]">
+        {/* Skeleton Header */}
+        <header className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-2xl bg-[#0f1726]/95 border border-slate-700/70 shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px]">
+              MINI OFFICE 3D
+            </span>
+            <div className="h-5 w-20 rounded-full ui-skeleton hidden sm:block" />
+            <div className="h-5 w-28 rounded-full ui-skeleton hidden md:block" />
+          </div>
+          <div className="flex items-center gap-1.5">
+            <div className="h-7 w-20 rounded-lg ui-skeleton" />
+            <div className="h-7 w-24 rounded-lg ui-skeleton" />
+            <div className="h-7 w-16 rounded-lg ui-skeleton hidden sm:block" />
+          </div>
+        </header>
+
+        {/* 3-Column Skeleton Workstation mirroring the real HQ */}
+        <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
+          <div className="hidden lg:flex lg:col-span-3 flex-col rounded-2xl bg-[#0f1722] border border-slate-800 p-3 space-y-3">
+            <div className="h-5 w-36 rounded ui-skeleton" />
+            <div className="h-8 w-full rounded-lg ui-skeleton" />
+            <div className="h-7 w-full rounded-lg ui-skeleton" />
+            <div className="flex-1 space-y-3 pt-2">
+              <div className="h-14 w-4/5 rounded-2xl ui-skeleton" />
+              <div className="h-12 w-3/4 rounded-2xl ui-skeleton ml-auto" />
+              <div className="h-16 w-5/6 rounded-2xl ui-skeleton" />
+            </div>
+            <div className="h-11 w-full rounded-xl ui-skeleton" />
+          </div>
+
+          <section className="lg:col-span-6 rounded-2xl office-shell bg-[#0c1220] flex flex-col items-center justify-center p-6 text-center space-y-4">
+            <div className="w-12 h-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+              <Loader2 className="w-6 h-6 animate-spin" aria-hidden="true" />
+            </div>
+            <div className="space-y-1 max-w-sm">
+              <h1 className="text-base font-bold text-white">
+                {errorBanner ? 'Could Not Reach Mini Office AI HQ' : 'Booting Mini Office AI 3D HQ…'}
+              </h1>
+              <p className="text-xs text-slate-400 leading-relaxed tabular-nums">
+                {errorBanner
+                  ? errorBanner
+                  : bootSeconds >= 5
+                    ? `Waking cloud server (${bootSeconds}s elapsed — cold starts can take up to 40 seconds).`
+                    : 'Checking authorization & connecting to Neon PostgreSQL…'}
+              </p>
+            </div>
+            {(errorBanner || bootSeconds >= 10) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setBootSeconds(0);
+                  setBootAttempt((n) => n + 1);
+                }}
+                className="btn-press min-h-[44px] px-5 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"
+              >
+                Retry Connection
+              </button>
+            )}
+          </section>
+
+          <div className="hidden lg:flex lg:col-span-3 flex-col rounded-2xl bg-[#0e1525] border border-slate-800 p-3 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="h-6 w-32 rounded ui-skeleton" />
+              <div className="h-5 w-8 rounded-full ui-skeleton" />
+            </div>
+            <div className="grid grid-cols-3 gap-1.5">
+              <div className="h-7 rounded-lg ui-skeleton" />
+              <div className="h-7 rounded-lg ui-skeleton" />
+              <div className="h-7 rounded-lg ui-skeleton" />
+            </div>
+            <div className="h-32 w-full rounded-xl ui-skeleton" />
+            <div className="h-28 w-full rounded-xl ui-skeleton" />
+          </div>
+        </main>
+      </div>
     );
   }
 
@@ -809,7 +883,7 @@ export const App: React.FC = () => {
         <div
           role="status"
           aria-live="polite"
-          className={`pointer-events-none fixed bottom-20 lg:bottom-4 right-4 z-40 max-w-sm px-3.5 py-2 rounded-xl border text-xs font-bold shadow-2xl backdrop-blur ${
+          className={`ui-pop-in pointer-events-none fixed bottom-20 lg:bottom-4 right-4 z-40 max-w-sm px-3.5 py-2 rounded-xl border text-xs font-bold shadow-2xl backdrop-blur ${
             toast.tone === 'warn'
               ? 'bg-rose-950/95 border-rose-500/60 text-rose-200'
               : toast.tone === 'info'
@@ -824,7 +898,7 @@ export const App: React.FC = () => {
       {/* Streamlined Executive Header (40px+ mobile touch targets, compact live badges, calm desktop) */}
       <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#0f1726]/95 backdrop-blur border border-slate-700/70 shadow-lg shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px] shadow shrink-0">
+          <span className="opt-center px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px] shadow shrink-0">
             MINI OFFICE 3D
           </span>
           <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold">
@@ -837,7 +911,7 @@ export const App: React.FC = () => {
               '⚡ Mem DB'
             )}
           </span>
-          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-semibold">
+          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-semibold tabular-nums">
             {data.status.aiEngine === 'openrouter_live' ? (
               <>
                 <span className="md:hidden">🤖 Live</span>
@@ -859,7 +933,7 @@ export const App: React.FC = () => {
             title="Simulate 4 real-time customers (English, Spanish, Malicious Link & VIP)"
             className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white font-bold text-[11px] flex items-center gap-1"
           >
-            <Play className="w-3 h-3" aria-hidden="true" /> {runningLiveTest ? 'Running...' : 'Live Test'}
+            <Play className="w-3 h-3" aria-hidden="true" /> {runningLiveTest ? 'Running…' : 'Live Test'}
           </button>
           <button
             type="button"
@@ -889,7 +963,7 @@ export const App: React.FC = () => {
             type="button"
             aria-label={`Audit Logs (${data.auditLogs.length} entries)`}
             onClick={() => setShowLogsModal(true)}
-            className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] flex items-center gap-1"
+            className="action-btn min-h-[40px] sm:min-h-[30px] px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] flex items-center gap-1 tabular-nums"
           >
             <ScrollText className="w-3.5 h-3.5 text-amber-400" aria-hidden="true" />
             <span className="hidden sm:inline">Logs</span> ({data.auditLogs.length})
@@ -924,9 +998,44 @@ export const App: React.FC = () => {
         </div>
       </header>
 
+      {/* Non-blocking Offline / Reconnecting Banner (keeps cached Neon DB UI visible & usable!) */}
+      {(!isOnline || sseReconnecting) && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="ui-pop-in rounded-xl bg-amber-950/80 border border-amber-500/50 px-3 py-1.5 text-xs text-amber-200 flex items-center justify-between gap-2 shrink-0"
+        >
+          <span className="flex items-center gap-2 font-semibold min-w-0">
+            <WifiOff className="w-3.5 h-3.5 text-amber-400 shrink-0" aria-hidden="true" />
+            <span className="truncate">
+              {!isOnline
+                ? 'You are offline — showing cached Neon DB data. Reconnecting automatically…'
+                : 'Live event stream reconnecting — cached HQ data remains available.'}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="btn-press px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-[11px] shrink-0"
+          >
+            Refresh
+          </button>
+        </div>
+      )}
+
       {errorBanner && (
-        <div className="rounded-lg bg-rose-950/70 border border-rose-500/50 px-3 py-2 text-xs text-rose-200 font-semibold shrink-0">
-          {errorBanner}
+        <div
+          role="alert"
+          className="ui-pop-in rounded-xl bg-rose-950/75 border border-rose-500/50 px-3 py-2 text-xs text-rose-200 font-semibold flex items-center justify-between gap-2 shrink-0"
+        >
+          <span>{errorBanner}</span>
+          <button
+            type="button"
+            onClick={() => void loadAll()}
+            className="btn-press px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/50 text-rose-100 font-bold text-[11px] shrink-0"
+          >
+            Retry
+          </button>
         </div>
       )}
 
@@ -957,7 +1066,7 @@ export const App: React.FC = () => {
           <Suspense
             fallback={
               <div className="h-full min-h-0 rounded-2xl office-shell bg-[#0c1220] flex items-center justify-center text-slate-400 font-mono text-xs">
-                Loading Interactive 3D Office HQ...
+                Loading Interactive 3D Office HQ…
               </div>
             }
           >
@@ -998,15 +1107,15 @@ export const App: React.FC = () => {
         </section>
       </main>
 
-      {/* Mobile & Tablet Bottom Navigation Bar */}
+      {/* Mobile & Tablet Bottom Navigation Bar (safe-area aware!) */}
       <nav
         aria-label="Mobile sections"
-        className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#0f1726]/95 backdrop-blur border-t border-slate-700 px-3 py-2 grid grid-cols-3 gap-2"
+        className="lg:hidden safe-bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-[#0f1726]/95 backdrop-blur border-t border-slate-700 px-3 pt-2 grid grid-cols-3 gap-2"
       >
         <button
           type="button"
           onClick={() => setMobileTab('sms')}
-          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'sms' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
@@ -1015,7 +1124,7 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileTab('office')}
-          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'office' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
@@ -1024,13 +1133,13 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileTab('boss')}
-          className={`min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'boss' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
           <Smartphone className="w-4 h-4" aria-hidden="true" /> Boss
           {orgPendingBossCount > 0 && (
-            <span className="ml-1 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold">
+            <span className="ml-1 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold tabular-nums">
               {orgPendingBossCount}
             </span>
           )}
