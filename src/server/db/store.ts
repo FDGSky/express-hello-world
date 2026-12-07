@@ -69,6 +69,20 @@ class DataStore {
       const sql = fs.readFileSync(schemaPath, 'utf-8');
       await this.pool.query(sql);
 
+      await this.pool.query(
+        `SELECT setval(
+           'ticket_code_seq',
+           GREATEST(
+             1000,
+             COALESCE((
+               SELECT MAX(CASE WHEN ticket_code ~ '^T-[0-9]+$' THEN substring(ticket_code from 3)::int END)
+               FROM approval_tickets
+             ), 1000)
+           ),
+           true
+         )`
+      );
+
       this.useNeon = true;
       await this.seedNeonIfEmpty();
       console.log('[DB] Connected to Neon PostgreSQL and verified schema.');
@@ -143,8 +157,8 @@ class DataStore {
 
   public async nextTicketCode(): Promise<string> {
     if (this.useNeon && this.pool) {
-      const { rows } = await this.pool.query('SELECT COUNT(*)::int AS count FROM approval_tickets');
-      return `T-${1001 + rows[0].count}`;
+      const { rows } = await this.pool.query("SELECT nextval('ticket_code_seq')::int AS num");
+      return `T-${rows[0].num}`;
     }
     return `T-${this.ticketCounter++}`;
   }
@@ -384,11 +398,13 @@ class DataStore {
     id: string,
     status: 'available' | 'booked',
     customerName?: string | null,
-    customerPhone?: string | null
+    customerPhone?: string | null,
+    expectedOrgSlug?: 'real_estate' | 'cleaning'
   ): Promise<CalendarSlot | null> {
     const all = await this.getCalendarSlots();
     const target = all.find((s) => s.id === id);
     if (!target) return null;
+    if (expectedOrgSlug && target.orgSlug !== expectedOrgSlug) return null;
 
     const updated: CalendarSlot = {
       ...target,
@@ -399,8 +415,8 @@ class DataStore {
 
     if (this.useNeon && this.pool) {
       await this.pool.query(
-        `UPDATE calendar_slots SET status = $1, customer_name = $2, customer_phone = $3 WHERE id = $4`,
-        [updated.status, updated.customerName, updated.customerPhone, id]
+        `UPDATE calendar_slots SET status = $1, customer_name = $2, customer_phone = $3 WHERE id = $4 AND org_slug = $5`,
+        [updated.status, updated.customerName, updated.customerPhone, id, target.orgSlug]
       );
       await this.syncOrgCalendarSummary(updated.orgSlug);
       return updated;
@@ -411,13 +427,14 @@ class DataStore {
     return updated;
   }
 
-  public async deleteCalendarSlot(id: string): Promise<void> {
+  public async deleteCalendarSlot(id: string, expectedOrgSlug?: 'real_estate' | 'cleaning'): Promise<void> {
     const all = await this.getCalendarSlots();
     const target = all.find((s) => s.id === id);
     if (!target) return;
+    if (expectedOrgSlug && target.orgSlug !== expectedOrgSlug) return;
 
     if (this.useNeon && this.pool) {
-      await this.pool.query('DELETE FROM calendar_slots WHERE id = $1', [id]);
+      await this.pool.query('DELETE FROM calendar_slots WHERE id = $1 AND org_slug = $2', [id, target.orgSlug]);
     } else {
       this.memCalendarSlots = this.memCalendarSlots.filter((s) => s.id !== id);
     }
@@ -632,6 +649,7 @@ class DataStore {
       await this.pool.query(
         'TRUNCATE chat_messages, approval_tickets, audit_logs, customers, calendar_slots RESTART IDENTITY CASCADE'
       );
+      await this.pool.query('ALTER SEQUENCE ticket_code_seq RESTART WITH 1001');
       await this.pool.query('DELETE FROM organizations');
       await this.seedNeonIfEmpty();
       return;

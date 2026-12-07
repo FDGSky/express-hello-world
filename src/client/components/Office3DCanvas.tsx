@@ -1841,23 +1841,23 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
         </div>
       </div>
 
-      {/* Business-Scoped Executive KPI Strip */}
-      <div className="bg-[#0b111d] px-3 py-1.5 border-b border-slate-800 grid grid-cols-4 gap-2 text-[10px] font-mono tabular-nums shrink-0">
-        <div className="text-center">
+      {/* Business-Scoped Executive KPI Strip (2x2 on 375px phone, 4-col on sm+ — single-line KPIs) */}
+      <div className="bg-[#0b111d] px-3 py-1.5 border-b border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-x-2 gap-y-1 text-[10px] font-mono tabular-nums shrink-0">
+        <div className="text-center kpi-num">
           <span className="text-slate-400">JURY AVG </span>
           <strong className={avgJuryPct === null ? 'text-slate-400' : 'text-emerald-400'}>
             {avgJuryPct === null ? '—' : `${avgJuryPct}%`}
           </strong>
         </div>
-        <div className="text-center">
+        <div className="text-center kpi-num">
           <span className="text-slate-400">SELF-FIXED </span>
           <strong className="text-sky-400">{selfCorrected}</strong>
         </div>
-        <div className="text-center">
+        <div className="text-center kpi-num">
           <span className="text-slate-400">BLOCKED </span>
           <strong className="text-rose-400">{totalBlocked}</strong>
         </div>
-        <div className="text-center">
+        <div className="text-center kpi-num">
           <span className="text-slate-400">AUTO-PILOT </span>
           <strong className="text-amber-400">{autoPilotRate}%</strong>
         </div>
@@ -1902,7 +1902,7 @@ export const Office3DCanvas: React.FC<Office3DCanvasProps> = ({
                     aria-label={t.key === 'pam' ? 'Open Customer Registry (CRM)' : `Inspect ${t.label}`}
                     title={t.key === 'pam' ? 'Click to open Customer Registry (CRM)' : `Inspect ${t.label}`}
                     style={{ borderLeftColor: t.accentHex }}
-                    className="pointer-events-auto cursor-pointer hover:scale-105 hover:bg-slate-900 transition-transform px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-700/70 border-l-[3px] text-[8.5px] font-mono font-bold text-slate-100 whitespace-nowrap shadow"
+                    className="tag-3d-btn pointer-events-auto cursor-pointer hover:scale-105 hover:bg-slate-900 transition-transform px-1.5 py-0.5 rounded bg-slate-950/85 backdrop-blur-sm border border-slate-700/70 border-l-[3px] text-[8.5px] font-mono font-bold text-slate-100 whitespace-nowrap shadow"
                   >
                     {t.label}
                     {t.sleeping ? ' 💤' : ''}

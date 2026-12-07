@@ -127,3 +127,5 @@ CREATE INDEX IF NOT EXISTS idx_tickets_status_created ON approval_tickets (statu
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_customers_org ON customers (org_slug, last_seen_at DESC);
 CREATE INDEX IF NOT EXISTS idx_calendar_org ON calendar_slots (org_slug, slot_date ASC);
+
+CREATE SEQUENCE IF NOT EXISTS ticket_code_seq START 1001;

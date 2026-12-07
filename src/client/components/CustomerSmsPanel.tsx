@@ -320,13 +320,15 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
                 type="button"
                 aria-label="Close add custom phone form"
                 onClick={() => setShowAddClient(false)}
-                className="text-slate-400 hover:text-white p-0.5"
+                className="compact-icon-btn text-slate-400 hover:text-white p-0.5"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
             </div>
             <input
               type="text"
+              autoComplete="name"
+              enterKeyHint="next"
               value={newName}
               onChange={(e) => {
                 setNewName(e.target.value);
@@ -337,7 +339,10 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             />
             <div className="flex gap-1.5">
               <input
-                type="text"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                enterKeyHint="done"
                 value={newPhone}
                 onChange={(e) => {
                   setNewPhone(e.target.value);
@@ -376,7 +381,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
             <span className="flex items-center gap-1 font-bold">
               <Ban className="w-3 h-3 text-rose-400" aria-hidden="true" /> Blocked in CRM
             </span>
-            <button type="button" onClick={onOpenRegistry} className="underline font-bold text-rose-300">
+            <button type="button" onClick={onOpenRegistry} className="compact-icon-btn underline font-bold text-rose-300">
               Manage
             </button>
           </div>
@@ -445,7 +450,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
       </div>
 
       {/* SMS Thread */}
-      <div className="flex-1 sms-bg p-3 space-y-2.5 overflow-y-auto text-xs flex flex-col">
+      <div className="flex-1 sms-bg p-3 pb-4 space-y-2.5 overflow-y-auto text-xs flex flex-col">
         {orgMessages.map((msg) => {
           if (msg.sender === 'customer') {
             return (
@@ -586,7 +591,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
                   type="button"
                   aria-label={`Remove attachment ${f.name}`}
                   onClick={() => setFiles((prev) => prev.filter((_, i) => i !== idx))}
-                  className="text-slate-400 hover:text-rose-400 shrink-0"
+                  className="compact-icon-btn text-slate-400 hover:text-rose-400 shrink-0"
                 >
                   <X className="w-3 h-3" aria-hidden="true" />
                 </button>
@@ -599,7 +604,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
       {/* Multi-line SMS Composer (<textarea> so long messages never cut off!) */}
       <form
         onSubmit={handleSubmit}
-        className="bg-[#162033] p-2.5 border-t border-slate-700/80 flex items-end gap-1.5 shrink-0"
+        className="bg-[#162033] p-2.5 border-t border-white/[0.08] flex items-end gap-1.5 shrink-0"
       >
         <input
           ref={fileInputRef}
@@ -624,6 +629,7 @@ export const CustomerSmsPanel: React.FC<CustomerSmsPanelProps> = ({
         <textarea
           rows={2}
           aria-label="Customer SMS message"
+          enterKeyHint="send"
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}
           onKeyDown={(e) => {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { z } from 'zod';
@@ -16,6 +17,17 @@ const upload = multer({
 });
 
 export const apiRouter = Router();
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function deriveGateToken(code: string): string {
+  return crypto.createHmac('sha256', code).update('mini_office_gate_v1').digest('hex');
+}
 
 async function getSystemStatus(): Promise<SystemStatus> {
   const ai = await getAiUsageStats();
@@ -38,8 +50,9 @@ function isUnlocked(req: Request): boolean {
   const code = process.env.DEMO_ACCESS_CODE?.trim();
   if (!code) return true;
   const cookieHeader = req.headers.cookie || '';
-  const match = cookieHeader.match(/mini_office_gate=([^;]+)/);
-  return match?.[1] === encodeURIComponent(code);
+  const match = cookieHeader.match(/(?:^|;\s*)mini_office_gate=([^;]+)/);
+  if (!match?.[1]) return false;
+  return safeEqual(match[1], deriveGateToken(code));
 }
 
 apiRouter.get('/auth/check', (req: Request, res: Response) => {
@@ -56,13 +69,15 @@ apiRouter.post('/auth/unlock', (req: Request, res: Response) => {
     return;
   }
   const provided = String(req.body?.code || '').trim();
-  if (provided !== expected) {
+  if (!provided || !safeEqual(provided, expected)) {
     res.status(401).json({ error: 'Invalid demo access code.' });
     return;
   }
+  const isHttps = req.secure || String(req.headers['x-forwarded-proto'] || '').includes('https');
+  const token = deriveGateToken(expected);
   res.setHeader(
     'Set-Cookie',
-    `mini_office_gate=${encodeURIComponent(expected)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400`
+    `mini_office_gate=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=86400${isHttps ? '; Secure' : ''}`
   );
   res.json({ unlocked: true });
 });
@@ -105,12 +120,27 @@ apiRouter.get('/events', (_req: Request, res: Response) => {
   sseHub.addClient(res);
 });
 
+const messageSendSchema = z.object({
+  orgSlug: z.enum(['cleaning', 'real_estate']).default('cleaning'),
+  messageText: z.string().max(2000).optional().default(''),
+  customerName: z.string().max(100).optional().default('SMS Client'),
+  customerPhone: z.string().max(32).optional().default('+1 (305) 555-0184'),
+});
+
 apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, res: Response) => {
   try {
-    const orgSlug = req.body?.orgSlug === 'real_estate' ? 'real_estate' : 'cleaning';
-    const messageText = String(req.body?.messageText || '').trim();
-    const customerName = String(req.body?.customerName || 'SMS Client').trim();
-    const customerPhone = String(req.body?.customerPhone || '+1 (305) 555-0184').trim();
+    const parsed = messageSendSchema.safeParse({
+      orgSlug: req.body?.orgSlug === 'real_estate' ? 'real_estate' : 'cleaning',
+      messageText: typeof req.body?.messageText === 'string' ? req.body.messageText.trim() : '',
+      customerName: typeof req.body?.customerName === 'string' && req.body.customerName.trim() ? req.body.customerName.trim() : 'SMS Client',
+      customerPhone: typeof req.body?.customerPhone === 'string' && req.body.customerPhone.trim() ? req.body.customerPhone.trim() : '+1 (305) 555-0184',
+    });
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Message exceeds safety limits (max 2,000 chars).', issues: parsed.error.issues });
+      return;
+    }
+
+    const { orgSlug, messageText, customerName, customerPhone } = parsed.data;
     const uploadedFiles = ((req.files as Express.Multer.File[]) || []).map((f) => ({
       originalname: f.originalname,
       mimetype: f.mimetype,
@@ -151,7 +181,7 @@ apiRouter.post('/messages/send', upload.array('files', 3), async (req: Request, 
     res.status(202).json({ ticket });
   } catch (err) {
     console.error('[API] /messages/send error:', err);
-    res.status(500).json({ error: (err as Error).message || 'Failed to queue message.' });
+    res.status(500).json({ error: 'Failed to queue message.' });
   }
 });
 
@@ -174,7 +204,8 @@ apiRouter.post('/tickets/:id/decision', async (req: Request, res: Response) => {
     });
     res.json({ ticket });
   } catch (err) {
-    res.status(404).json({ error: (err as Error).message });
+    const statusCode = (err as Error & { statusCode?: number }).statusCode || 404;
+    res.status(statusCode).json({ error: (err as Error).message });
   }
 });
 
@@ -265,6 +296,7 @@ apiRouter.post('/calendar', async (req: Request, res: Response) => {
 });
 
 const calendarPatchSchema = z.object({
+  orgSlug: z.enum(['cleaning', 'real_estate']).optional(),
   status: z.enum(['available', 'booked']),
   customerName: z.string().max(100).optional().nullable(),
   customerPhone: z.string().max(32).optional().nullable(),
@@ -280,7 +312,8 @@ apiRouter.patch('/calendar/:id', async (req: Request, res: Response) => {
     String(req.params.id),
     parsed.data.status,
     parsed.data.customerName,
-    parsed.data.customerPhone
+    parsed.data.customerPhone,
+    parsed.data.orgSlug
   );
   if (!slot) {
     res.status(404).json({ error: 'Calendar slot not found' });
@@ -290,7 +323,11 @@ apiRouter.patch('/calendar/:id', async (req: Request, res: Response) => {
 });
 
 apiRouter.delete('/calendar/:id', async (req: Request, res: Response) => {
-  await store.deleteCalendarSlot(String(req.params.id));
+  const orgSlug =
+    req.query.orgSlug === 'cleaning' || req.query.orgSlug === 'real_estate'
+      ? req.query.orgSlug
+      : undefined;
+  await store.deleteCalendarSlot(String(req.params.id), orgSlug);
   res.json({ ok: true });
 });
 

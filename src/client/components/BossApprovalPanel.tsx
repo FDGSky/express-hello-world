@@ -190,7 +190,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
       </div>
 
       {/* Tickets Feed */}
-      <div className="flex-1 boss-bg p-3 space-y-3 overflow-y-auto text-xs">
+      <div className="flex-1 boss-bg p-3 pb-4 space-y-3 overflow-y-auto text-xs">
         {visibleTickets.length === 0 && (
           <div className="h-full flex flex-col items-center justify-center text-center text-slate-400 px-4 py-10 space-y-2">
             <ShieldCheck className="w-10 h-10 text-emerald-500/60" aria-hidden="true" />
@@ -224,7 +224,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
             <div
               key={t.id}
               style={{ animationDelay: `${Math.min(idx, 5) * 30}ms` }}
-              className={`ui-card-in rounded-xl border p-2.5 space-y-2 shadow-md ${
+              className={`ui-card-in rounded-xl border p-2.5 space-y-2 ${
                 isPending
                   ? 'bg-[#162033] border-amber-500/60'
                   : t.status === 'quarantined' || t.status === 'rejected'
@@ -362,7 +362,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         onChange={(e) => setEditDraft(e.target.value)}
                         className="w-full rounded bg-[#080e19] border border-sky-500 p-2 text-xs text-white focus:outline-none"
                       />
-                      <div className="text-[10px] text-slate-400 text-right">
+                      <div className="text-[10px] text-slate-400 text-right tabular-nums">
                         {editDraft.length} chars • {Math.max(1, Math.ceil(editDraft.length / 160))} SMS segment(s)
                       </div>
                     </div>
@@ -379,6 +379,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                 <div className="space-y-1.5">
                   <input
                     type="text"
+                    enterKeyHint="done"
                     aria-label="Boss rewrite instruction"
                     value={rewriteNote}
                     onChange={(e) => setRewriteNote(e.target.value)}
@@ -398,14 +399,14 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         setRewriteId(null);
                         setRewriteNote('');
                       }}
-                      className="flex-1 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]"
+                      className="btn-press flex-1 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]"
                     >
                       Send Back to Pam
                     </button>
                     <button
                       type="button"
                       onClick={() => setRewriteId(null)}
-                      className="px-3 py-1.5 rounded bg-slate-800 text-slate-300 font-bold text-[11px]"
+                      className="btn-press px-3 py-1.5 rounded bg-slate-800 text-slate-300 font-bold text-[11px]"
                     >
                       Cancel
                     </button>
@@ -422,7 +423,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         key={tag}
                         type="button"
                         onClick={() => setRejectReason(tag)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                        className={`btn-press px-2 py-0.5 rounded text-[10px] font-semibold border ${
                           rejectReason === tag
                             ? 'bg-rose-500 text-white border-rose-400'
                             : 'bg-slate-900 text-rose-200 border-rose-500/40'
@@ -434,6 +435,7 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                   </div>
                   <input
                     type="text"
+                    enterKeyHint="done"
                     aria-label="Custom rejection reason"
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
@@ -453,14 +455,14 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                         setRejectingId(null);
                         setRejectReason('');
                       }}
-                      className="flex-1 py-1.5 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-bold text-[11px]"
+                      className="btn-press flex-1 py-1.5 rounded bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white font-bold text-[11px]"
                     >
                       Confirm Reject
                     </button>
                     <button
                       type="button"
                       onClick={() => setRejectingId(null)}
-                      className="px-3 py-1.5 rounded bg-slate-800 text-slate-300 font-bold text-[11px]"
+                      className="btn-press px-3 py-1.5 rounded bg-slate-800 text-slate-300 font-bold text-[11px]"
                     >
                       Cancel
                     </button>
@@ -483,14 +485,14 @@ export const BossApprovalPanel: React.FC<BossApprovalPanelProps> = ({
                           });
                           setEditingId(null);
                         }}
-                        className="py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1"
+                        className="btn-press py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-1"
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Save & Ship
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Save &amp; Ship
                       </button>
                       <button
                         type="button"
                         onClick={() => setEditingId(null)}
-                        className="py-2 rounded-lg bg-slate-800 text-slate-300 font-bold text-xs"
+                        className="btn-press py-2 rounded-lg bg-slate-800 text-slate-300 font-bold text-xs"
                       >
                         Cancel
                       </button>

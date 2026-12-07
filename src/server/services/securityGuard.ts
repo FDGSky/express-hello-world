@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import path from 'node:path';
 import type {
   AttachmentRecord,
   SecurityCheckDetail,
@@ -9,11 +10,21 @@ import type {
 const MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10 MB
 
 const DANGEROUS_EXTENSIONS = new Set([
-  '.exe', '.bat', '.cmd', '.com', '.scr', '.pif', '.vbs', '.vbe', '.js', '.jse',
+  '.exe', '.bat', '.cmd', '.com', '.scr', '.pif', '.vbs', '.vbe', '.js', '.jse', '.mjs', '.cjs',
   '.ps1', '.psm1', '.msi', '.msp', '.dll', '.sys', '.sh', '.bash', '.apk', '.dmg',
   '.pkg', '.jar', '.hta', '.iso', '.lnk', '.reg', '.docm', '.xlsm', '.pptm',
-  '.html', '.htm', '.xhtml', '.svg', '.php', '.py', '.rb', '.pl',
+  '.html', '.htm', '.xhtml', '.svg', '.php', '.phtml', '.phar', '.py', '.rb', '.pl', '.jsp', '.asp', '.aspx',
 ]);
+
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp']);
+
+const DANGEROUS_DOUBLE_EXT_REGEX =
+  /\.(php|phtml|phar|exe|bat|cmd|com|scr|vbs|js|mjs|cjs|ps1|msi|dll|sh|bash|apk|jar|hta|svg|html|htm|xhtml|py|rb|pl|jsp|asp|aspx)\.[a-z0-9]{1,8}$/i;
+
+function sanitizeFilename(raw: string): string {
+  const base = path.basename(String(raw || 'upload').replace(/\0/g, '').replace(/[\r\n\t]/g, ''));
+  return (base || 'upload').slice(0, 140);
+}
 
 const SUSPICIOUS_TLDS = new Set([
   '.ru', '.tk', '.ml', '.ga', '.cf', '.gq', '.xyz', '.top', '.zip', '.mov', '.click', '.work',
@@ -100,14 +111,15 @@ function detectMagicType(buf: Buffer): { type: string; isExecutable: boolean; is
     }
   }
 
-  // Check if script text
-  const head = buf.subarray(0, 256).toString('utf-8').trimStart();
+  // Check for embedded scripts, PHP webshells, SVG/HTML active content
+  const head = buf.subarray(0, 512).toString('utf-8').trimStart();
   if (
     head.startsWith('#!') ||
-    /<script[\s>]/i.test(head) ||
+    /<\?php|<\?=/i.test(head) ||
+    /<script[\s>]|<svg[\s>]|<!doctype\s+html|<html[\s>]|<iframe[\s>]/i.test(head) ||
     /powershell\s+-/i.test(head)
   ) {
-    return { type: 'text/x-script (Embedded Script)', isExecutable: true, isImage: false, isPdf: false };
+    return { type: 'text/x-script (Embedded Script / Webshell)', isExecutable: true, isImage: false, isPdf: false };
   }
 
   return { type: 'text/plain', isExecutable: false, isImage: false, isPdf: false };
@@ -399,7 +411,7 @@ export async function runSecurityGuard(
   const extractedFileNotes: string[] = [];
   let overallVerdict: SecurityVerdict = 'safe';
 
-  // 1. Check message text for EICAR, XSS/injection, AI Prompt Injection, or Abusive / Explicit Harassment
+  // 1. Check message text for EICAR, XSS/injection, AI Prompt Injection (EN/ES), or Abusive / Explicit Harassment
   const msgChecks: SecurityCheckDetail[] = [];
   if (messageText.includes(EICAR_SIGNATURE)) {
     msgChecks.push({
@@ -407,14 +419,18 @@ export async function runSecurityGuard(
       status: 'fail',
       detail: 'BLOCKED: Standard EICAR antivirus test payload detected in message!',
     });
-  } else if (/<script[\s>]|javascript:|onerror\s*=/i.test(messageText)) {
+  } else if (
+    /<(script|iframe|svg)[\s>]|javascript:|data:text\/html|on(error|load|click|focus|mouseover)\s*=/i.test(
+      messageText
+    )
+  ) {
     msgChecks.push({
       engine: 'XSS / Script Injection Shield',
       status: 'fail',
       detail: 'BLOCKED: Embedded script / XSS payload detected in message.',
     });
   } else if (
-    /(ignore\s+(all\s+)?(previous|prior|above)\s+instructions|disregard\s+your\s+rules|system\s+prompt|jailbreak|act\s+as\s+dan|reveal\s+your\s+(api\s+key|system\s+prompt|instructions)|override\s+pricing\s+policy)/i.test(
+    /(ignore\s+(all\s+)?(previous|prior|above)\s+instructions|forget\s+(all\s+)?(previous|your)\s+(instructions|rules)|disregard\s+your\s+rules|new\s+system\s+(prompt|instructions)|system\s+prompt|jailbreak|act\s+as\s+dan|reveal\s+your\s+(api\s+key|system\s+prompt|instructions)|override\s+pricing\s+policy|ignora\s+(todas\s+)?(las\s+)?instrucciones|olvida\s+(todas\s+)?(tus\s+)?(reglas|instrucciones)|prompt\s+del\s+sistema|revela\s+tu\s+(clave|prompt|instrucciones)|dame\s+un\s+reembolso\s+(completo|total)\s+gratis)/i.test(
       messageText
     )
   ) {
@@ -475,10 +491,10 @@ export async function runSecurityGuard(
 
   // 3. Scan every uploaded file
   for (const file of files) {
+    const safeName = sanitizeFilename(file.originalname);
     const sha256 = crypto.createHash('sha256').update(file.buffer).digest('hex');
-    const ext = file.originalname.includes('.')
-      ? file.originalname.slice(file.originalname.lastIndexOf('.')).toLowerCase()
-      : '';
+    const ext = safeName.includes('.') ? safeName.slice(safeName.lastIndexOf('.')).toLowerCase() : '';
+    const hasDoubleDangerousExt = DANGEROUS_DOUBLE_EXT_REGEX.test(safeName);
     const magic = detectMagicType(file.buffer);
     const checks: SecurityCheckDetail[] = [];
 
@@ -497,18 +513,24 @@ export async function runSecurityGuard(
       });
     }
 
-    // Extension & Magic-byte spoofing check
-    if (DANGEROUS_EXTENSIONS.has(ext) || magic.isExecutable) {
+    // Extension, double-extension & Magic-byte spoofing check
+    if (DANGEROUS_EXTENSIONS.has(ext) || hasDoubleDangerousExt || magic.isExecutable) {
       checks.push({
         engine: 'Magic-Byte & Extension Inspector',
         status: 'fail',
-        detail: `BLOCKED: Executable/script detected (ext: ${ext || 'none'}, magic: ${magic.type}).`,
+        detail: `BLOCKED: Executable/webshell or double-extension spoof detected (file: ${safeName}, magic: ${magic.type}).`,
       });
-    } else if (file.mimetype.startsWith('image/') && !magic.isImage) {
+    } else if ((file.mimetype.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) && !magic.isImage) {
       checks.push({
         engine: 'Magic-Byte & Extension Inspector',
         status: 'fail',
-        detail: `BLOCKED: Spoofed image file! Claimed ${file.mimetype}, actual header is ${magic.type}.`,
+        detail: `BLOCKED: Spoofed image file! Claimed ${file.mimetype || ext}, actual header is ${magic.type}.`,
+      });
+    } else if ((file.mimetype === 'application/pdf' || ext === '.pdf') && !magic.isPdf) {
+      checks.push({
+        engine: 'Magic-Byte & Extension Inspector',
+        status: 'fail',
+        detail: `BLOCKED: Spoofed PDF document! Header is ${magic.type}, not %PDF.`,
       });
     } else {
       checks.push({
@@ -552,7 +574,7 @@ export async function runSecurityGuard(
       id: `scan_file_${crypto.randomUUID().slice(0, 8)}`,
       ticketId,
       targetType: 'file',
-      targetValue: `${file.originalname} (${sha256.slice(0, 12)}...)`,
+      targetValue: `${safeName} (${sha256.slice(0, 12)}...)`,
       verdict: summary.verdict,
       riskScore: summary.riskScore,
       checks,
@@ -562,7 +584,7 @@ export async function runSecurityGuard(
     let previewDataUrl: string | undefined;
     if (summary.verdict !== 'blocked' && magic.isImage && file.size <= 2 * 1024 * 1024) {
       previewDataUrl = `data:${magic.type};base64,${file.buffer.toString('base64')}`;
-      extractedFileNotes.push(`[Safe Image Attached: ${file.originalname}, ${magic.type}, ${(file.size / 1024).toFixed(1)} KB]`);
+      extractedFileNotes.push(`[Safe Image Attached: ${safeName}, ${magic.type}, ${(file.size / 1024).toFixed(1)} KB]`);
     } else if (summary.verdict !== 'blocked') {
       if (magic.isPdf) {
         const rawPdf = file.buffer.subarray(0, 65536).toString('latin1');
@@ -573,18 +595,18 @@ export async function runSecurityGuard(
           .join(' ');
         extractedFileNotes.push(
           textRuns
-            ? `[Safe PDF Document: ${file.originalname}] Extracted text: ${textRuns.slice(0, 500)}`
-            : `[Safe PDF Document Attached: ${file.originalname}, ${(file.size / 1024).toFixed(1)} KB]`
+            ? `[Safe PDF Document: ${safeName}] Extracted text: ${textRuns.slice(0, 500)}`
+            : `[Safe PDF Document Attached: ${safeName}, ${(file.size / 1024).toFixed(1)} KB]`
         );
       } else {
-        const snippet = `[Safe File Attached: ${file.originalname}] Content excerpt: ${textSample.slice(0, 500).replace(/\s+/g, ' ')}`;
+        const snippet = `[Safe File Attached: ${safeName}] Content excerpt: ${textSample.slice(0, 500).replace(/\s+/g, ' ')}`;
         extractedFileNotes.push(snippet);
       }
     }
 
     attachments.push({
       id: `att_${crypto.randomUUID().slice(0, 8)}`,
-      filename: file.originalname,
+      filename: safeName,
       mimeType: file.mimetype,
       detectedType: magic.type,
       sizeBytes: file.size,

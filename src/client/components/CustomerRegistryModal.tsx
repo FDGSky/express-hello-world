@@ -152,6 +152,8 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
               <label className="block text-[10px] font-bold text-slate-400 mb-1">CLIENT NAME</label>
               <input
                 type="text"
+                autoComplete="name"
+                enterKeyHint="next"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value);
@@ -164,7 +166,10 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
             <div className="sm:col-span-3">
               <label className="block text-[10px] font-bold text-slate-400 mb-1">CUSTOM PHONE NUMBER</label>
               <input
-                type="text"
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel"
+                enterKeyHint="next"
                 value={phone}
                 onChange={(e) => {
                   setPhone(e.target.value);
@@ -191,6 +196,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
               <label className="block text-[10px] font-bold text-slate-400 mb-1">NOTES</label>
               <input
                 type="text"
+                enterKeyHint="done"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Optional CRM note..."
@@ -215,11 +221,13 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
         </form>
 
         {/* Search + Filter */}
-        <div className="px-5 py-2.5 bg-[#0f1726] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="relative flex-1 min-w-[200px]">
+        <div className="px-4 sm:px-5 py-2.5 bg-[#0f1726] border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="relative flex-1 min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
             <input
-              type="text"
+              type="search"
+              inputMode="search"
+              enterKeyHint="search"
               aria-label="Search customers by name, phone, language, or note"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -227,7 +235,7 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
               className="w-full pl-8 pr-3 py-1.5 rounded-lg bg-[#080d16] border border-slate-700 text-white text-xs focus:outline-none focus:border-sky-500"
             />
           </div>
-          <div className="flex gap-1.5">
+          <div className="flex gap-1.5 flex-wrap">
             {(['all', 'active', 'vip', 'blocked'] as const).map((st) => (
               <button
                 key={st}
@@ -245,8 +253,8 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
           </div>
         </div>
 
-        {/* Customer Table */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-2">
+        {/* Customer Cards (375px-friendly stacked layout) */}
+        <div className="flex-1 overflow-y-auto p-4 pb-5 space-y-2">
           {visible.length === 0 ? (
             <div className="text-center py-10 space-y-2.5 text-slate-400">
               <div className="font-bold text-slate-200">
@@ -276,18 +284,18 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
             visible.map((c) => (
               <div
                 key={c.id}
-                className={`rounded-xl border p-3 flex flex-wrap items-center justify-between gap-3 ${
+                className={`rounded-xl border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
                   c.status === 'blocked'
                     ? 'bg-rose-950/25 border-rose-500/40'
                     : c.status === 'vip'
                       ? 'bg-amber-950/25 border-amber-400/40'
-                      : 'bg-[#131d31] border-slate-700/80'
+                      : 'bg-[#131d31] border-white/[0.08]'
                 }`}
               >
-                <div className="space-y-0.5 min-w-[210px] flex-1">
+                <div className="space-y-0.5 min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-sm text-white">{c.name}</span>
-                    <span className="font-mono text-[11px] text-sky-300">{c.phone}</span>
+                    <span className="font-mono text-[11px] text-sky-300 tabular-nums">{c.phone}</span>
                     <span className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 font-semibold">
                       🌐 {c.language}
                     </span>
@@ -304,45 +312,48 @@ export const CustomerRegistryModal: React.FC<CustomerRegistryModalProps> = ({
                     </span>
                   </div>
                   <div className="text-[11px] text-slate-400">
-                    {c.notes || 'No notes recorded yet.'} • <span className="text-slate-500">{c.messageCount} SMS • Last seen {formatEstDateTime(c.lastSeenAt)}</span>
+                    {c.notes || 'No notes recorded yet.'} •{' '}
+                    <span className="text-slate-500 tabular-nums">
+                      {c.messageCount} SMS • Last seen {formatEstDateTime(c.lastSeenAt)}
+                    </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 flex-wrap">
+                <div className="flex items-center gap-1.5 flex-wrap shrink-0">
                   <button
                     type="button"
                     onClick={() => {
                       onOpenChat(c.phone);
                       onClose();
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-300 font-bold text-[11px] flex items-center gap-1"
+                    className="btn-press px-2.5 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/40 text-sky-300 font-bold text-[11px] flex items-center gap-1"
                   >
-                    <MessageSquare className="w-3.5 h-3.5" /> Chat
+                    <MessageSquare className="w-3.5 h-3.5" aria-hidden="true" /> Chat
                   </button>
                   {c.status !== 'vip' && c.status !== 'blocked' && (
                     <button
                       type="button"
                       onClick={() => onUpdateStatus({ orgSlug: c.orgSlug, phone: c.phone, status: 'vip' })}
-                      className="px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-bold text-[11px] flex items-center gap-1"
+                      className="btn-press px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 font-bold text-[11px] flex items-center gap-1"
                     >
-                      <Crown className="w-3.5 h-3.5" /> Mark VIP
+                      <Crown className="w-3.5 h-3.5" aria-hidden="true" /> Mark VIP
                     </button>
                   )}
                   {c.status === 'blocked' ? (
                     <button
                       type="button"
                       onClick={() => onUpdateStatus({ orgSlug: c.orgSlug, phone: c.phone, status: 'active' })}
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] flex items-center gap-1"
+                      className="btn-press px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 font-bold text-[11px] flex items-center gap-1"
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Unblock
+                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" /> Unblock
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => onUpdateStatus({ orgSlug: c.orgSlug, phone: c.phone, status: 'blocked' })}
-                      className="px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center gap-1"
+                      className="btn-press px-2.5 py-1.5 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-500/40 text-rose-300 font-bold text-[11px] flex items-center gap-1"
                     >
-                      <Ban className="w-3.5 h-3.5" /> Block
+                      <Ban className="w-3.5 h-3.5" aria-hidden="true" /> Block
                     </button>
                   )}
                 </div>

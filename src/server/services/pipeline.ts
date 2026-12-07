@@ -599,7 +599,34 @@ export async function processIncomingCustomerMessage(params: {
   return ticket;
 }
 
+class TicketConflictError extends Error {
+  public readonly statusCode = 409;
+  constructor(message: string) {
+    super(message);
+    this.name = 'TicketConflictError';
+  }
+}
+
+const resolvingTickets = new Set<string>();
+
 export async function resolveBossDecision(params: {
+  ticketId: string;
+  action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
+  editedReply?: string;
+  bossNote?: string;
+}): Promise<ApprovalTicket> {
+  if (resolvingTickets.has(params.ticketId)) {
+    throw new TicketConflictError('Ticket decision is already being processed.');
+  }
+  resolvingTickets.add(params.ticketId);
+  try {
+    return await executeBossDecision(params);
+  } finally {
+    resolvingTickets.delete(params.ticketId);
+  }
+}
+
+async function executeBossDecision(params: {
   ticketId: string;
   action: 'approve' | 'edit_send' | 'rewrite' | 'reject' | 'no_reply';
   editedReply?: string;
@@ -607,6 +634,11 @@ export async function resolveBossDecision(params: {
 }): Promise<ApprovalTicket> {
   const ticket = await store.getTicketById(params.ticketId);
   if (!ticket) throw new Error('Ticket not found');
+  if (ticket.status !== 'pending_boss') {
+    throw new TicketConflictError(
+      `Ticket ${ticket.ticketCode} is already ${ticket.status.replace('_', ' ')} and cannot be re-dispatched.`
+    );
+  }
 
   const rawOrg = await store.getOrganizationBySlug(ticket.orgSlug);
   const otherOrg = await store.getOrganizationBySlug(ticket.orgSlug === 'cleaning' ? 'real_estate' : 'cleaning');

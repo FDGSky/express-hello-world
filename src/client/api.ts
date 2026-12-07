@@ -176,7 +176,12 @@ export async function createCalendarSlot(params: {
 
 export async function updateCalendarSlot(
   id: string,
-  patch: { status: 'available' | 'booked'; customerName?: string | null; customerPhone?: string | null }
+  patch: {
+    orgSlug?: 'real_estate' | 'cleaning';
+    status: 'available' | 'booked';
+    customerName?: string | null;
+    customerPhone?: string | null;
+  }
 ): Promise<{ slot: CalendarSlot }> {
   const res = await fetch(`/api/calendar/${encodeURIComponent(id)}`, {
     method: 'PATCH',
@@ -187,8 +192,9 @@ export async function updateCalendarSlot(
   return res.json();
 }
 
-export async function deleteCalendarSlot(id: string): Promise<void> {
-  const res = await fetch(`/api/calendar/${encodeURIComponent(id)}`, { method: 'DELETE' });
+export async function deleteCalendarSlot(id: string, orgSlug?: 'real_estate' | 'cleaning'): Promise<void> {
+  const qs = orgSlug ? `?orgSlug=${encodeURIComponent(orgSlug)}` : '';
+  const res = await fetch(`/api/calendar/${encodeURIComponent(id)}${qs}`, { method: 'DELETE' });
   if (!res.ok) throw new Error('Failed to delete calendar slot');
 }
 

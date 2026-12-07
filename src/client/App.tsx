@@ -305,6 +305,7 @@ export const App: React.FC = () => {
                       type={showPin ? 'text' : 'password'}
                       required
                       autoComplete="one-time-code"
+                      enterKeyHint="go"
                       value={pinInput}
                       onChange={(e) => {
                         setPinInput(e.target.value);
@@ -313,13 +314,13 @@ export const App: React.FC = () => {
                       placeholder="Enter access code..."
                       aria-invalid={Boolean(pinError)}
                       aria-describedby={pinError ? 'access-code-error' : undefined}
-                      className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl bg-[#080d16] border border-slate-600 text-white text-sm placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:border-sky-400"
+                      className="w-full min-h-[44px] pl-3.5 pr-12 py-2.5 rounded-xl bg-[#080d16] border border-slate-600 text-white text-base sm:text-sm placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 focus-visible:border-sky-400"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPin((v) => !v)}
                       aria-label={showPin ? 'Hide access code' : 'Show access code'}
-                      className="absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+                      className="compact-icon-btn absolute right-1 top-1/2 -translate-y-1/2 w-10 h-10 rounded-lg flex items-center justify-center text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
                     >
                       {showPin ? (
                         <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -877,7 +878,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div className="h-[100dvh] flex flex-col p-2 md:p-3 pb-[70px] lg:pb-3 max-w-[1720px] mx-auto space-y-2 overflow-hidden relative">
+    <div className="h-[100dvh] flex flex-col p-2 md:p-3 mobile-main-pad max-w-[1720px] mx-auto space-y-2 overflow-hidden relative">
       {/* Floating Toast — BOTTOM-RIGHT so it NEVER covers top controls! */}
       {toast && (
         <div
@@ -895,13 +896,13 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Streamlined Executive Header (40px+ mobile touch targets, compact live badges, calm desktop) */}
-      <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#0f1726]/95 backdrop-blur border border-slate-700/70 shadow-lg shrink-0">
+      {/* Streamlined Executive Header (44px touch targets via coarse media, compact desktop) */}
+      <header className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-[#0f1623]/95 backdrop-blur border border-white/[0.08] shrink-0">
         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
-          <span className="opt-center px-2.5 py-1 rounded-lg bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-extrabold text-[11px] shadow shrink-0">
+          <span className="opt-center px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950 font-extrabold text-[11px] shrink-0">
             MINI OFFICE 3D
           </span>
-          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-slate-700 text-[10px] font-semibold">
+          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800/90 text-slate-300 border border-white/[0.08] text-[10px] font-semibold">
             {data.status.database === 'neon_connected' ? (
               <>
                 <span className="sm:hidden">🟢 DB</span>
@@ -911,7 +912,7 @@ export const App: React.FC = () => {
               '⚡ Mem DB'
             )}
           </span>
-          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800 text-slate-200 border border-slate-700 text-[10px] font-semibold tabular-nums">
+          <span className="inline-flex px-2 py-0.5 rounded-full bg-slate-800/90 text-slate-200 border border-white/[0.08] text-[10px] font-semibold tabular-nums">
             {data.status.aiEngine === 'openrouter_live' ? (
               <>
                 <span className="md:hidden">🤖 Live</span>
@@ -1110,12 +1111,12 @@ export const App: React.FC = () => {
       {/* Mobile & Tablet Bottom Navigation Bar (safe-area aware!) */}
       <nav
         aria-label="Mobile sections"
-        className="lg:hidden safe-bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-[#0f1726]/95 backdrop-blur border-t border-slate-700 px-3 pt-2 grid grid-cols-3 gap-2"
+        className="lg:hidden safe-bottom-nav fixed bottom-0 left-0 right-0 z-40 bg-[#0f1623]/95 backdrop-blur border-t border-white/[0.08] px-3 pt-2 grid grid-cols-3 gap-2"
       >
         <button
           type="button"
           onClick={() => setMobileTab('sms')}
-          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[44px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'sms' ? 'bg-sky-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
@@ -1124,7 +1125,7 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileTab('office')}
-          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[44px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'office' ? 'bg-amber-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
@@ -1133,7 +1134,7 @@ export const App: React.FC = () => {
         <button
           type="button"
           onClick={() => setMobileTab('boss')}
-          className={`btn-press min-h-[42px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
+          className={`btn-press min-h-[44px] py-2 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 ${
             mobileTab === 'boss' ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800/80 text-slate-300'
           }`}
         >
@@ -1185,12 +1186,12 @@ export const App: React.FC = () => {
             await loadAll();
             showToast(`Added EST slot ${params.slotDate} ${params.slotTimeEst} to Neon DB!`, 'ok');
           }}
-          onToggleCalendarSlot={async (id, nextStatus) => {
-            await updateCalendarSlot(id, { status: nextStatus });
+          onToggleCalendarSlot={async (id, nextStatus, orgSlug) => {
+            await updateCalendarSlot(id, { status: nextStatus, orgSlug });
             await loadAll();
           }}
-          onDeleteCalendarSlot={async (id) => {
-            await deleteCalendarSlot(id);
+          onDeleteCalendarSlot={async (id, orgSlug) => {
+            await deleteCalendarSlot(id, orgSlug);
             await loadAll();
           }}
         />

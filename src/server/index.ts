@@ -24,6 +24,7 @@ async function startServer() {
       crossOriginOpenerPolicy: false,
       crossOriginResourcePolicy: false,
       frameguard: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     })
   );
 
@@ -68,6 +69,51 @@ async function startServer() {
     })
   );
 
+  // Dedicated AI-quota protection for LLM-invoking SMS ingestion
+  app.use(
+    '/api/messages/send',
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 25,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Rate limit reached for SMS dispatch. Please wait a minute.' },
+    })
+  );
+
+  // Protect Boss decision/rewrite LLM actions and destructive demo resets
+  app.use(
+    '/api/tickets',
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Too many ticket actions. Please slow down.' },
+    })
+  );
+
+  app.use(
+    '/api/demo/reset',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 10,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'Demo reset rate limit reached. Please wait before resetting again.' },
+    })
+  );
+
+  app.use(
+    '/api/webhooks/twilio',
+    rateLimit({
+      windowMs: 60 * 1000,
+      max: 60,
+      standardHeaders: true,
+      legacyHeaders: false,
+    })
+  );
+
   // General API rate limit to protect AI quotas (skip /auth/unlock which has its own strict limiter)
   app.use(
     '/api',
@@ -82,6 +128,35 @@ async function startServer() {
 
   app.use('/api/webhooks/twilio', twilioRouter);
   app.use('/api', apiRouter);
+
+  // Centralized JSON error handler (prevents raw stack traces on multer upload limits or bad JSON)
+  app.use(
+    (
+      err: Error & { code?: string; status?: number; type?: string },
+      _req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (res.headersSent) {
+        next(err);
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        res.status(413).json({ error: 'Attachment exceeds the 10 MB safety limit.' });
+        return;
+      }
+      if (err.code === 'LIMIT_FILE_COUNT' || err.code === 'LIMIT_UNEXPECTED_FILE') {
+        res.status(400).json({ error: 'Maximum 3 attachments allowed per SMS.' });
+        return;
+      }
+      if (err.type === 'entity.parse.failed' || err.status === 400) {
+        res.status(400).json({ error: 'Malformed request payload.' });
+        return;
+      }
+      console.error('[Mini Office AI] Unhandled server error:', err.message);
+      res.status(500).json({ error: 'Internal server error.' });
+    }
+  );
 
   // Serve built React frontend in production (never cache index.html so deploys appear immediately)
   const distDir = path.resolve(process.cwd(), 'dist');
